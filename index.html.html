@@ -1,0 +1,1402 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rota Financeiro</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f4f5;color:#222;font:14px system-ui}header{background:#151515;color:white;padding:20px;border-bottom:4px solid #d71920}header b{font-size:23px}header span{color:#ff4148}nav{display:flex;overflow:auto;background:#222;position:sticky;top:0}button{cursor:pointer;border:0;border-radius:6px;padding:10px;background:#b91c24;color:white;font-weight:600}nav button{background:transparent;white-space:nowrap}nav button.on{background:#b91c24}main{max-width:900px;margin:auto;padding:14px}section,article{background:white;border-radius:9px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0001}input,select{width:100%;padding:10px;border:1px solid #ccc;border-radius:6px;margin:4px 0 10px;background:white}label{display:block;font-size:12px;font-weight:600}h2,h3{margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.metric{font-size:22px;font-weight:700;display:block}.green{color:#16803d}.red{color:#b91c24}.muted{color:#666;font-size:12px}.line{border-top:1px solid #eee;padding:10px 0}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.secondary{background:#444}a{color:#16733a;overflow-wrap:anywhere}small{display:block}button:disabled{opacity:.5}summary{cursor:pointer;padding:8px 0}summary small{display:inline;color:#666}details>div.line{padding-left:12px}.client-status{display:inline-block;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:700;margin-left:8px}.client-active{color:#166534;background:#dcfce7}.client-cancelled{color:#991b1b;background:#fee2e2}.client-mixed{color:#92400e;background:#fef3c7}.client-row{border-left:4px solid;padding-left:9px;margin:5px 0}.client-row.client-active{border-color:#16a34a;background:#f0fdf4}.client-row.client-cancelled{border-color:#dc2626;background:#fef2f2}.client-row.client-mixed{border-color:#d97706;background:#fffbeb}.client-row summary{padding-right:8px}
+/* Compact aligned responsive layout */
+main{padding:12px;min-width:0}section,article{padding:12px;min-width:0}nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;z-index:10}nav button{min-width:0;padding:10px 3px;font-size:12px;white-space:normal}h2{font-size:19px}h3{font-size:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{overflow-wrap:anywhere}details.line{padding:0;margin:0}details>summary{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:48px;padding:10px 0;list-style:none}details>summary::-webkit-details-marker{display:none}details>summary::before{content:'▸';font-size:14px;line-height:1}details[open]>summary::before{content:'▾'}details>summary>b{font-size:12px;line-height:1.35;overflow-wrap:anywhere;min-width:0}details>summary>small{font-size:11px;text-align:right;white-space:nowrap;display:block}details>div.line{padding-left:19px;padding-right:0}.client-row{margin:4px 0!important;padding-left:8px!important;padding-right:8px!important}.client-row summary{padding-right:0}.client-status{margin:0;font-size:9px;padding:4px;max-width:85px;text-align:center;white-space:normal}.actions>*{max-width:100%}input,select{min-width:0} @media(max-width:520px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav button{font-size:12px;padding:9px 3px}header{padding:14px}header b{font-size:20px}.metric{font-size:19px}}
+.holder{background:#f5f5f5;border-left:4px solid #b91c24;margin:10px 0;padding:10px;border-radius:8px}.vehicle{background:white;padding:12px;margin:8px 0;border-radius:8px}.holder summary{font-size:15px}nav{grid-template-columns:repeat(5,minmax(0,1fr))}.bar31{height:8px;border-radius:4px;margin:4px 0}@media print{nav,button,header button{display:none!important}} </style><header><b>ROTA <span>RASTREAMENTO</span></b><div>V3.2 • ONLINE <button onclick="logout()">Sair</button></div></header><nav id="nav"></nav><main id="main"></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+const $=id=>document.getElementById(id), money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), today=()=>{let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}, uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random();const defaults={pix:'e3244558-537b-4c6f-8d78-aa133f449d68',phone:'5596984274570',name:'JACKSON JAYSON DA SILVA',city:'MACAPA',moto:60,carro:70};let db={clients:[],payments:[],expenses:[],charges:{},config:{...defaults}},tab='Painel',month=today().slice(0,7);
+function normalizeNames(){for(let c of db.clients)c.name=String(c.name||'').trim().toLocaleUpperCase('pt-BR')}function due(c,m){let [y,n]=m.split('-').map(Number);return m+'-'+String(Math.min(c.day,new Date(y,n,0).getDate())).padStart(2,'0')}function bills(){return monthly.filter(m=>!m.cancelada).flatMap(m=>{let c=db.clients.find(c=>c.id===m.veiculo_id);if(!c)return [];let ref=m.referencia.slice(0,7),fee=Number(m.valor),p=db.payments.filter(p=>p.cid===c.id&&p.month===ref),paid=p.reduce((a,p)=>a+p.amount,0);return [{c:{...c,fee},m:ref,due:m.vencimento,paid,balance:Math.max(0,Math.round((fee-paid)*100)/100),p}]})}function field(label,id,type='text',value='',extra=''){return `<label>${label}<input id="${id}" type="${type}" value="${esc(value)}" ${['cn','en'].includes(id)?'oninput="this.value=this.value.toLocaleUpperCase(\'pt-BR\')" style="text-transform:uppercase"':''} ${extra}></label>`}function cashBalance(m){const sum=(items,prior)=>items.filter(p=>p.date&&(prior?p.date.slice(0,7)<m:p.date.slice(0,7)===m)).reduce((s,p)=>s+Math.round(Number(p.amount)*100),0);let opening=(sum(db.payments,true)-sum(db.expenses,true))/100, income=sum(db.payments,false)/100, expense=sum(db.expenses,false)/100;return {opening,income,expense,result:(Math.round(income*100)-Math.round(expense*100))/100,closing:(Math.round(opening*100)+Math.round(income*100)-Math.round(expense*100))/100}}let invoiceFilters={Pagamentos:{search:'',status:'all',order:'asc'},Cobranças:{search:'',status:'all',order:'asc'}};
+function invoiceView(b){let f=invoiceFilters[tab], norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), status=x=>x.cancelled?'cancel':!x.balance?'paid':x.paid?'partial':x.due<today()?'late':'future';
+let cancelled=monthly.filter(m=>m.cancelada).flatMap(m=>{let c=db.clients.find(c=>c.id===m.veiculo_id);return c?[{c:{...c,fee:Number(m.valor)},m:m.referencia.slice(0,7),due:m.vencimento,cancelled:true,reason:m.motivo_cancelamento,p:[]}]:[]});
+let list=[...b,...cancelled].filter(x=>(tab==='Pagamentos'||x.balance>0||x.cancelled||f.status==='paid')&&(f.status==='all'||status(x)===f.status)&&norm([x.c.name,x.c.model,x.c.plate].join(' ')).includes(norm(f.search)));let groups=new Map();for(let x of list){if(!groups.has(x.c.id))groups.set(x.c.id,[]);groups.get(x.c.id).push(x)}let opts=(items,value)=>items.map(([v,l])=>`<option value="${v}" ${v===value?'selected':''}>${l}</option>`).join('');
+return `<section><h2>${tab}</h2><label>Pesquisar cliente, modelo ou placa<input id="invoiceSearch" value="${esc(f.search)}" placeholder="Nome, modelo ou placa" oninput="invoiceFilters[tab].search=this.value;refreshInvoiceList()"></label><div class="grid"><label>Situação<select onchange="invoiceFilters[tab].status=this.value;refreshInvoiceList()">${opts([['all','Todas'],['late','Em atraso'],['future','A vencer'],['partial','Parcial'],['paid','Quitadas'],['cancel','Canceladas']],f.status)}</select></label><label>Ordenação<select onchange="invoiceFilters[tab].order=this.value;refreshInvoiceList()">${opts([['asc','Mais antigas primeiro'],['desc','Mais recentes primeiro']],f.order)}</select></label></div><div id="invoiceList">${invoiceGroups(groups,f)}</div></section><div id="detail"></div>`}
+function refreshInvoiceList(){let tmp=document.createElement('div');tmp.innerHTML=invoiceView(bills());$('invoiceList').innerHTML=tmp.querySelector('#invoiceList').innerHTML}
+function invoiceGroups(groups,f){return [...groups.values()].sort((a,b)=>((a[0].c.model||'')+' '+a[0].c.plate).localeCompare((b[0].c.model||'')+' '+b[0].c.plate,'pt-BR')).map(vs=>{let c=vs[0].c,years={};for(let x of vs)(years[x.m.slice(0,4)]??=[]).push(x);let cmp=(a,b)=>f.order==='asc'?a.localeCompare(b):b.localeCompare(a);return `<details class="line"><summary><b>${esc(c.model||c.type||'Veículo')} — ${esc(c.plate||'Sem placa')}<small>${esc(c.name)}</small></b><small>${vs.length} faturas</small></summary><div class="line">${Object.keys(years).sort(cmp).map(y=>{let xs=years[y].sort((a,b)=>cmp(a.m,b.m));return `<details class="line"><summary><b>${y}</b><small>${xs.length} faturas</small></summary><div class="line">${xs.map(x=>{if(x.cancelled)return `<div class="line"><b>${esc(x.m)}</b><small>Vencimento: ${esc(x.due)} · Cancelada</small><small>${esc(x.reason||'')}</small><b>${money(x.c.fee)}</b></div>`;let status=!x.balance?'Quitado':x.due<today()?'Vencido':x.paid?'Parcial':'A vencer';return `<div class="line"><b>${x.m}</b> · ${esc(x.c.plate||x.c.model||'Veículo')}<small>Vencimento ${x.due.split('-').reverse().join('/')} · ${status}${x.imported?" (planilha; data não informada)":""}</small><b class="${x.balance?'red':'green'}">Saldo: ${money(x.balance)}</b>${tab==='Cobranças'?chargeStatus(x):''}<div class="actions">${admin&&x.balance&&!x.p.length?`<button onclick="cancelInvoice('${x.c.id}','${x.m}')">Cancelar fatura</button>`:''}${x.balance?`<button onclick="${tab==='Pagamentos'?'pay':'charge'}('${x.c.id}','${x.m}')">${tab==='Pagamentos'?'Registrar pagamento':chargeLog(x)?'Gerar novamente':'Gerar cobrança'}</button>${tab==='Cobranças'?`<button class="secondary" onclick="pay('${x.c.id}','${x.m}')">Registrar pagamento</button>`:''}`:''}</div>${tab==='Pagamentos'?x.p.map(p=>`<small>${esc(p.date)} · ${money(p.amount)} · ${esc(p.method)} ${p.file?`<button class="secondary" onclick="attachment('${p.id}')">Comprovante</button>`:''}</small>`).join(''):''}</div>` }).join('')}</div></details>`}).join('')}</div></details>`}).join('')||'Nenhuma mensalidade encontrada.'}
+function render(){normalizeNames();let tabs=admin?['Painel','Clientes','Pagamentos','Despesas','Relatórios','Configurações']:['Clientes','Pagamentos','Despesas'];$('nav').innerHTML=tabs.map(t=>`<button class="${tab===t?'on':''}" onclick="tab='${t}';render()">${t}</button>`).join('');let b=bills(),current=b.filter(x=>x.m===month),received=db.payments.filter(p=>p.date.startsWith(month)).reduce((s,p)=>s+p.amount,0),out=db.expenses.filter(p=>p.date.startsWith(month)).reduce((s,p)=>s+p.amount,0);let html=['Clientes','Pagamentos','Cobranças'].includes(tab)?'':`<label>Mês de referência<input type="month" value="${month}" onchange="month=this.value||today().slice(0,7);render()"></label>`;if(tab==='Painel'){let cash=cashBalance(month);html+=`<section><h2>Balanço mensal — ${month.split('-').reverse().join('/')}</h2>${[['Saldo anterior',cash.opening],['Entradas recebidas',cash.income],['Saídas realizadas',-cash.expense],['Resultado do mês',cash.result],['Saldo acumulado / final',cash.closing]].map(([k,v],i)=>`<div class="line" style="display:flex;justify-content:space-between;gap:8px;${i===4?'font-size:1.15em;font-weight:bold':''}"><span>${k}</span><b class="${v<0?'red':'green'}">${money(v)}</b></div>`).join('')}<small>O saldo final passa automaticamente para o mês seguinte. Apenas movimentações com data registrada entram no caixa.</small></section><div class="grid">${[['Previsto no mês',current.reduce((s,x)=>s+x.c.fee,0)],['Recebido no mês',received],['A vencer',b.filter(x=>x.m===month&&x.due>=today()).reduce((s,x)=>s+x.balance,0)],['Em atraso',b.filter(x=>x.m<=month&&x.due<today()).reduce((s,x)=>s+x.balance,0)],['Saídas',out]].map(([k,v])=>`<article>${k}<span class="metric ${v<0?'red':''}">${money(v)}</span></article>`).join('')}</div><section>Registros cadastrados: <b>${db.clients.length}</b><p class="muted">Pagamentos históricos sem data não entram no caixa. </p></section>`}if(tab==='Clientes'){html+=`<section><div style="display:flex;justify-content:flex-end"><button type="button" id="newClientToggle" aria-label="Novo cliente" title="Novo cliente" aria-expanded="false" style="font-size:14px;line-height:1;min-height:42px" onclick="const f=$('newClientForm');f.hidden=!f.hidden;this.textContent=f.hidden?'+ NOVO CLIENTE':'− FECHAR';this.setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('cn').focus()">+ NOVO CLIENTE</button></div><form id="newClientForm" hidden style="margin-top:12px" onsubmit="addClient(event)">${field('Nome','cn','text','','required')}${field('WhatsApp com DDD','cp','tel','','required')}${field('Placa','plate')}<label>Veículo<select id="type" onchange="$('fee').value=db.config[this.value]"><option value="moto">Moto</option><option value="carro">Carro</option></select></label>${field('Mensalidade','fee','number',db.config.moto,'min="0.01" step="0.01" required')}<label>Vencimento<input id="day" type="number" min="1" max="31" required value="15"></label>${field('Primeiro mês de cobrança','start','month',month,'required')}<button>Cadastrar cliente</button></form></section><section><h3>Clientes</h3>${Object.values(groupClients(db.clients)).sort((a,b)=>a[0].name.localeCompare(b[0].name,'pt-BR')).map(cs=>`<details class="line client-row ${cs.every(c=>c.inactive)?'client-cancelled':cs.some(c=>c.inactive)?'client-mixed':'client-active'}"><summary><b>${esc(cs[0].name)}</b><span class="client-status ${cs.every(c=>c.inactive)?'client-cancelled':cs.some(c=>c.inactive)?'client-mixed':'client-active'}">${cs.every(c=>c.inactive)?'CANCELADO':cs.some(c=>c.inactive)?'ATIVO / CANCELADO':'ATIVO'}</span></summary><div class="actions"><button type="button" onclick="addVehicleForm('${cs[0].customerId||cs[0].id}')">+ ADICIONAR VEÍCULO</button><button onclick="editCustomer('${cs[0].customerId}')">Editar cliente</button></div>${cs.map(c=>`<div class="line"><span class="client-status ${c.inactive?'client-cancelled':'client-active'}">${c.inactive?'CANCELADO':'ATIVO'}</span><small>WhatsApp: ${esc(c.phone||'Não informado')}<br>Placa: ${esc(c.plate)}<br>Modelo: ${esc(c.model||'Não informado')}<br>Tipo: ${esc(c.type)}<br>Mensalidade: ${c.fee==null?'A confirmar':money(c.fee)}<br>Vencimento: ${c.day??'A confirmar'}<br>Primeiro mês: ${esc(c.start)}<br>Situação: ${c.inactive?(c.cancelReason==='pedido'?'Cancelado a pedido':c.cancelReason==='inadimplencia'?'Cancelado por inadimplência':'Cancelado (motivo não informado)'):'Ativo'}</small><div class="actions"><button onclick="editClient('${c.id}')">Editar veículo</button>${admin?`<button onclick="generateMore('${c.id}')">Verificar próxima fatura</button>`:''}${admin?`<button onclick="serviceAction('${c.id}')">${c.inactive?'Reativar serviço':'Cancelar serviço'}</button>`:''}<button class="secondary" onclick="showHistory('${c.id}')">Histórico</button>${admin?`<button type="button" onclick="deleteVehicle('${c.id}')">Excluir veículo</button>`:''}</div></div>`).join('')}</details>`).join('')+customers.filter(c=>!db.clients.some(v=>v.customerId===c.id)).map(c=>`<details class="line"><summary><b>${esc(c.nome)}</b><small>Sem veículo</small></summary><small>WhatsApp: ${esc(c.whatsapp||'Não informado')}</small><div class="actions"><button onclick="addVehicleForm('${c.id}')">+ ADICIONAR VEÍCULO</button><button onclick="editCustomer('${c.id}')">Editar cliente</button></div></details>`).join('')||'Nenhum cliente cadastrado.'}</section><div id="clientDetail"></div>`}if(tab==='Pagamentos'||tab==='Cobranças'){html+=invoiceView(b)}if(tab==='Saídas'){html+=`<section><h2>Registrar saída</h2><form onsubmit="addExpense(event)">${field('Descrição','ed','text','','required')}${field('Valor (R$)','ev','number','','required min="0.01" step="0.01"')}<button>Registrar saída</button></form></section><section><h3>Saídas do mês — ${money(out)}</h3>${db.expenses.filter(e=>e.date.startsWith(month)).map(e=>`<div class="line">${esc(e.desc)} <b class="red">${money(e.amount)}</b><small>${e.date}</small><div class="actions"><button class="secondary" onclick="editExpense('${e.id}')">Editar</button><button onclick="if(confirm('Excluir saída?'))commit(()=>db.expenses=db.expenses.filter(e=>e.id!=='${e.id}'))">Excluir</button></div></div>`).join('')||'Nenhuma saída.'}</section>`}if(tab==='Configurações'){html+=`<section><h2>Configurações</h2><form onsubmit="salvarConfiguracoes(event)">${Object.entries(db.config).map(([k,v])=>field(({pix:'Chave Pix',phone:'WhatsApp internacional',name:'Nome Pix',city:'Cidade Pix',moto:'Mensalidade moto',carro:'Mensalidade carro',empresa:'Razão social',cnpj:'CNPJ',endereco:'Endereço da empresa'})[k],k,['moto','carro'].includes(k)?'number':'text',v,'')).join('')}<button type="submit">Salvar configurações</button><p id="configStatus" role="status" aria-live="polite"></p></form></section>`}if(false)html+=`<section><h3>Faturas canceladas</h3>${monthly.filter(m=>m.cancelada).map(m=>`<div class="line">${esc(db.clients.find(c=>c.id===m.veiculo_id)?.name)} · ${esc(m.referencia.slice(0,7))} · ${money(m.valor)}<small>${esc(m.motivo_cancelamento||'Cancelada')}</small></div>`).join('')||'Nenhuma fatura cancelada.'}</section>`;$('main').innerHTML=html}function showHistory(id){let c=db.clients.find(c=>c.id===id);alert(Object.entries(c.history||{}).map(([m,h])=>m+': '+(h.status||'Não informado')+' | '+(h.fee==null?'Valor não informado':money(h.fee))).join('\n')||'Sem histórico importado')}function groupClients(items,bill=false){let groups=Object.create(null);for(let item of items){let c=bill?item.c:item,k=c.customerId||c.id;(groups[k]??=[]).push(item)}return groups}function addVehicleForm(customerId){let c=db.clients.find(x=>(x.customerId||x.id)===customerId)||customers.filter(x=>x.id===customerId).map(x=>({name:x.nome,phone:x.whatsapp}))[0];if(!c)return alert('Cliente não encontrado.');$('clientDetail').innerHTML=`<section><h3>Adicionar veículo — ${esc(c.name)}</h3><p class="muted">Este veículo será vinculado ao cliente existente, sem duplicar o cadastro.</p><form onsubmit="saveExtraVehicle(event,'${customerId}')">${field('Placa','nvplate','text','','required')}${field('Modelo','nvmodel','text','','required')}<label>Tipo<select id="nvtype" onchange="$('nvfee').value=db.config[this.value]"><option value="moto">Moto</option><option value="carro">Carro</option></select></label>${field('Mensalidade','nvfee','number',db.config.moto,'min="0.01" step="0.01" required')}<label>Dia de vencimento<input id="nvday" type="number" min="1" max="31" required value="15"></label>${field('Primeiro mês de cobrança','nvstart','month',month,'required')}<div class="actions"><button>Salvar veículo</button><button type="button" class="secondary" onclick="$('clientDetail').innerHTML=''">Cancelar</button></div></form></section>`;$('clientDetail').scrollIntoView({behavior:'smooth',block:'start'})}function saveExtraVehicle(e,customerId){e.preventDefault();let c=db.clients.find(x=>(x.customerId||x.id)===customerId)||customers.filter(x=>x.id===customerId).map(x=>({name:x.nome,phone:x.whatsapp}))[0];if(!c)return alert('Cliente não encontrado.');let plate=$('nvplate').value.trim().toUpperCase();if(db.clients.some(x=>x.plate?.trim().toUpperCase()===plate))return alert('Esta placa já está cadastrada.');commit(()=>db.clients.push({id:uid(),customerId,name:c.name,phone:c.phone,plate,model:$('nvmodel').value.trim(),type:$('nvtype').value,fee:Number($('nvfee').value),day:Number($('nvday').value),start:$('nvstart').value,inactive:false}))}function editClient(id){let c=db.clients.find(c=>c.id===id);$('clientDetail').innerHTML=`<section><h3>Editar cadastro</h3><form onsubmit="updateClient(event,'${id}')">${field('Placa','eplate','text',c.plate)}${field('Modelo','em','text',c.model||'')}<label>Tipo<select id="et">${['moto','carro'].map(t=>`<option ${c.type===t?'selected':''}>${t}</option>`).join('')}</select></label>${field('Mensalidade','ef','number',c.fee??'','min="0.01" step="0.01"')}${field('Dia de vencimento','eday','number',c.day??'','min="1" max="31" step="1"')}${field('Primeiro mês','es','month',c.start,'required')}<div class="actions"><button>Salvar alterações</button><button type="button" class="secondary" onclick="$('clientDetail').innerHTML=''">Cancelar</button></div></form></section>`;$('clientDetail').scrollIntoView()}function updateClient(e,id){e.preventDefault();let c=db.clients.find(c=>c.id===id);commit(()=>Object.assign(c,{plate:$('eplate').value,model:$('em').value,type:$('et').value,fee:Number($('ef').value),day:Number($('eday').value),start:$('es').value}))}function addClient(e){e.preventDefault();commit(()=>db.clients.push({id:uid(),name:$('cn').value.trim().toLocaleUpperCase('pt-BR'),phone:$('cp').value,plate:$('plate').value,type:$('type').value,fee:Number($('fee').value),day:Number($('day').value),start:$('start').value}))}function addExpense(e){e.preventDefault();commit(()=>db.expenses.push({id:uid(),desc:$('ed').value,amount:Number($('ev').value),date:today()}))}function editExpense(id){let e=db.expenses.find(e=>e.id===id),d=prompt('Descrição',e.desc);if(!d)return;let v=Number(prompt('Valor',e.amount));if(v>0)commit(()=>{e.desc=d;e.amount=v})}function pay(id,m){let x=bills().find(x=>x.c.id===id&&x.m===m);$('detail').innerHTML=`<section><h3>Pagamento — ${esc(x.c.name)}</h3><form onsubmit="record(event,'${id}','${m}',${x.balance})">${field('Valor recebido','pv','number',x.balance,`required min="0.01" max="${x.balance}" step="0.01"`)}${field('Data','pd','date',today(),'required')}<label>Forma<select id="method"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select></label><label>Comprovante (opcional)<input id="pf" type="file" accept="image/*,application/pdf"></label><button>Confirmar pagamento</button></form></section>`;$('detail').scrollIntoView()}async function record(e,id,m,max){e.preventDefault();let amount=Number($('pv').value),date=$('pd').value,method=$('method').value,f=$('pf').files[0];if(amount<=0||amount>max)return;let file=null;if(f){if(f.size>500000)return alert('Use arquivo de até 500 KB.');file={name:f.name,data:await new Promise((ok,fail)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=fail;r.readAsDataURL(f)})}}commit(()=>db.payments.push({id:uid(),cid:id,month:m,amount,date,method,file}))}async function attachment(id){try{let f=db.payments.find(p=>p.id===id).file;let r=await api.storage.from("Comprovantes").createSignedUrl(f.path,60);if(r.error)throw r.error;window.open(r.data.signedUrl,"_blank")}catch(e){alert(e.message)}}function tlv(id,v){return id+String(v.length).padStart(2,'0')+v}function pix(v){let c=db.config,n=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');let s='000201'+tlv('26',tlv('00','br.gov.bcb.pix')+tlv('01',c.pix))+'520400005303986'+tlv('54',v.toFixed(2))+'5802BR'+tlv('59',n(c.name).slice(0,25))+tlv('60',n(c.city).slice(0,15))+'62070503***6304';let crc=65535;for(let ch of s){crc^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)crc=crc&32768?(crc<<1)^4129:crc<<1;crc&=65535}return s+crc.toString(16).toUpperCase().padStart(4,'0')}function chargeType(x){let t=new Date();t.setDate(t.getDate()+1);let tomorrow=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;return x.due===tomorrow?'lembrete':x.due===today()?'vencimento':x.due<today()?'atraso':'antecipada'}
+function chargeKey(x){return [x.c.id,x.m,chargeType(x)].join('|')}
+function chargeLog(x){return (db.charges||{})[chargeKey(x)]}
+function chargeStatus(x){let l=chargeLog(x);return l?`<small class="green">✓ Cobrança já gerada (${chargeType(x)}) — ${esc(new Date(l.at).toLocaleString('pt-BR'))} · ${money(l.amount)}</small>`:''}
+async function charge(id,m){let x=bills().find(x=>x.c.id===id&&x.m===m),p=pix(x.balance),tom=new Date();tom.setDate(tom.getDate()+1);let tomorrow=`${tom.getFullYear()}-${String(tom.getMonth()+1).padStart(2,'0')}-${String(tom.getDate()).padStart(2,'0')}`,intro=x.due===tomorrow?'Sua mensalidade vence amanhã.':x.due===today()?'Sua mensalidade vence hoje.':x.due<today()?'Consta uma mensalidade em atraso.':'Segue sua mensalidade.';let msg=`Olá, ${x.c.name}! ${intro}\nReferência: ${m}\nVencimento: ${x.due.split('-').reverse().join('/')}\nValor: ${money(x.balance)}\n\nPIX COPIA E COLA:\n${p}\n\nApós o pagamento, envie o comprovante para o WhatsApp da Rota Rastreamento: https://wa.me/${db.config.phone}\nROTA RASTREAMENTO`;if(!x.c.phone)return alert("Cadastre o WhatsApp do cliente antes de enviar.");let key=chargeKey(x),previous=chargeLog(x);if(previous)return alert('Cobrança já gerada.');if(!await commit(()=>{db.charges??={};db.charges[key]={at:new Date().toISOString(),amount:x.balance,count:1,message:msg,pix:p}}))return;let phone=x.c.phone.replace(/\D/g,'');if(phone.length<=11)phone='55'+phone;$('detail').innerHTML=`<section><h3>Mensagem de cobrança</h3><small class="green">✓ Geração registrada. O envio deve ser confirmado no WhatsApp.</small><textarea id="msg" style="width:100%;height:230px">${esc(msg)}</textarea><div class="actions"><button onclick="copyText($('msg').value)">Copiar mensagem</button><button onclick="copyText('${p}')">Copiar Pix</button><button onclick="window.open('https://wa.me/${phone}?text='+encodeURIComponent($('msg').value),'_blank')">Enviar WhatsApp</button></div></section>`;$('detail').scrollIntoView()}async function copyText(s){try{await navigator.clipboard.writeText(s)}catch(e){let t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='rota-backup-'+today()+'.json';a.click()}async function restore(el){try{let x=JSON.parse(await el.files[0].text());if(!Array.isArray(x.clients)||!Array.isArray(x.payments)||!Array.isArray(x.expenses)||!x.config)throw Error();if(confirm('Substituir todos os dados locais?'))commit(()=>db=x)}catch(e){alert('Backup inválido')}}
+
+const QR=(()=>{const mods={"QR8bitByte":function(module,exports,require){
+var QRMode = require('./QRMode');
+
+function QR8bitByte(data) {
+	this.mode = QRMode.MODE_8BIT_BYTE;
+	this.data = data;
+}
+
+QR8bitByte.prototype = {
+
+	getLength : function() {
+		return this.data.length;
+	},
+	
+	write : function(buffer) {
+		for (var i = 0; i < this.data.length; i++) {
+			// not JIS ...
+			buffer.put(this.data.charCodeAt(i), 8);
+		}
+	}
+};
+
+module.exports = QR8bitByte;
+
+},"QRBitBuffer":function(module,exports,require){
+function QRBitBuffer() {
+	this.buffer = [];
+	this.length = 0;
+}
+
+QRBitBuffer.prototype = {
+
+	get : function(index) {
+		var bufIndex = Math.floor(index / 8);
+		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+	},
+	
+	put : function(num, length) {
+		for (var i = 0; i < length; i++) {
+			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+		}
+	},
+	
+	getLengthInBits : function() {
+		return this.length;
+	},
+	
+	putBit : function(bit) {
+	
+		var bufIndex = Math.floor(this.length / 8);
+		if (this.buffer.length <= bufIndex) {
+			this.buffer.push(0);
+		}
+	
+		if (bit) {
+			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
+		}
+	
+		this.length++;
+	}
+};
+
+module.exports = QRBitBuffer;
+
+},"QRErrorCorrectLevel":function(module,exports,require){
+module.exports = {
+	L : 1,
+	M : 0,
+	Q : 3,
+	H : 2
+};
+
+
+},"QRMaskPattern":function(module,exports,require){
+module.exports = {
+	PATTERN000 : 0,
+	PATTERN001 : 1,
+	PATTERN010 : 2,
+	PATTERN011 : 3,
+	PATTERN100 : 4,
+	PATTERN101 : 5,
+	PATTERN110 : 6,
+	PATTERN111 : 7
+};
+
+},"QRMath":function(module,exports,require){
+var QRMath = {
+
+	glog : function(n) {
+	
+		if (n < 1) {
+			throw new Error("glog(" + n + ")");
+		}
+		
+		return QRMath.LOG_TABLE[n];
+	},
+	
+	gexp : function(n) {
+	
+		while (n < 0) {
+			n += 255;
+		}
+	
+		while (n >= 256) {
+			n -= 255;
+		}
+	
+		return QRMath.EXP_TABLE[n];
+	},
+	
+	EXP_TABLE : new Array(256),
+	
+	LOG_TABLE : new Array(256)
+
+};
+	
+for (var i = 0; i < 8; i++) {
+	QRMath.EXP_TABLE[i] = 1 << i;
+}
+for (var i = 8; i < 256; i++) {
+	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
+		^ QRMath.EXP_TABLE[i - 5]
+		^ QRMath.EXP_TABLE[i - 6]
+		^ QRMath.EXP_TABLE[i - 8];
+}
+for (var i = 0; i < 255; i++) {
+	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
+}
+
+module.exports = QRMath;
+
+},"QRMode":function(module,exports,require){
+module.exports = {
+    MODE_NUMBER :       1 << 0,
+    MODE_ALPHA_NUM :    1 << 1,
+    MODE_8BIT_BYTE :    1 << 2,
+    MODE_KANJI :        1 << 3
+};
+
+},"QRPolynomial":function(module,exports,require){
+var QRMath = require('./QRMath');
+
+function QRPolynomial(num, shift) {
+	if (num.length === undefined) {
+		throw new Error(num.length + "/" + shift);
+	}
+
+	var offset = 0;
+
+	while (offset < num.length && num[offset] === 0) {
+		offset++;
+	}
+
+	this.num = new Array(num.length - offset + shift);
+	for (var i = 0; i < num.length - offset; i++) {
+		this.num[i] = num[i + offset];
+	}
+}
+
+QRPolynomial.prototype = {
+
+	get : function(index) {
+		return this.num[index];
+	},
+	
+	getLength : function() {
+		return this.num.length;
+	},
+	
+	multiply : function(e) {
+	
+		var num = new Array(this.getLength() + e.getLength() - 1);
+	
+		for (var i = 0; i < this.getLength(); i++) {
+			for (var j = 0; j < e.getLength(); j++) {
+				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
+			}
+		}
+	
+		return new QRPolynomial(num, 0);
+	},
+	
+	mod : function(e) {
+	
+		if (this.getLength() - e.getLength() < 0) {
+			return this;
+		}
+	
+		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
+	
+		var num = new Array(this.getLength() );
+		
+		for (var i = 0; i < this.getLength(); i++) {
+			num[i] = this.get(i);
+		}
+		
+		for (var x = 0; x < e.getLength(); x++) {
+			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
+		}
+	
+		// recursive call
+		return new QRPolynomial(num, 0).mod(e);
+	}
+};
+
+module.exports = QRPolynomial;
+
+},"QRRSBlock":function(module,exports,require){
+var QRErrorCorrectLevel = require('./QRErrorCorrectLevel');
+
+function QRRSBlock(totalCount, dataCount) {
+	this.totalCount = totalCount;
+	this.dataCount  = dataCount;
+}
+
+QRRSBlock.RS_BLOCK_TABLE = [
+
+	// L
+	// M
+	// Q
+	// H
+
+	// 1
+	[1, 26, 19],
+	[1, 26, 16],
+	[1, 26, 13],
+	[1, 26, 9],
+	
+	// 2
+	[1, 44, 34],
+	[1, 44, 28],
+	[1, 44, 22],
+	[1, 44, 16],
+
+	// 3
+	[1, 70, 55],
+	[1, 70, 44],
+	[2, 35, 17],
+	[2, 35, 13],
+
+	// 4		
+	[1, 100, 80],
+	[2, 50, 32],
+	[2, 50, 24],
+	[4, 25, 9],
+	
+	// 5
+	[1, 134, 108],
+	[2, 67, 43],
+	[2, 33, 15, 2, 34, 16],
+	[2, 33, 11, 2, 34, 12],
+	
+	// 6
+	[2, 86, 68],
+	[4, 43, 27],
+	[4, 43, 19],
+	[4, 43, 15],
+	
+	// 7		
+	[2, 98, 78],
+	[4, 49, 31],
+	[2, 32, 14, 4, 33, 15],
+	[4, 39, 13, 1, 40, 14],
+	
+	// 8
+	[2, 121, 97],
+	[2, 60, 38, 2, 61, 39],
+	[4, 40, 18, 2, 41, 19],
+	[4, 40, 14, 2, 41, 15],
+	
+	// 9
+	[2, 146, 116],
+	[3, 58, 36, 2, 59, 37],
+	[4, 36, 16, 4, 37, 17],
+	[4, 36, 12, 4, 37, 13],
+	
+	// 10		
+	[2, 86, 68, 2, 87, 69],
+	[4, 69, 43, 1, 70, 44],
+	[6, 43, 19, 2, 44, 20],
+	[6, 43, 15, 2, 44, 16],
+
+	// 11
+	[4, 101, 81],
+	[1, 80, 50, 4, 81, 51],
+	[4, 50, 22, 4, 51, 23],
+	[3, 36, 12, 8, 37, 13],
+
+	// 12
+	[2, 116, 92, 2, 117, 93],
+	[6, 58, 36, 2, 59, 37],
+	[4, 46, 20, 6, 47, 21],
+	[7, 42, 14, 4, 43, 15],
+
+	// 13
+	[4, 133, 107],
+	[8, 59, 37, 1, 60, 38],
+	[8, 44, 20, 4, 45, 21],
+	[12, 33, 11, 4, 34, 12],
+
+	// 14
+	[3, 145, 115, 1, 146, 116],
+	[4, 64, 40, 5, 65, 41],
+	[11, 36, 16, 5, 37, 17],
+	[11, 36, 12, 5, 37, 13],
+
+	// 15
+	[5, 109, 87, 1, 110, 88],
+	[5, 65, 41, 5, 66, 42],
+	[5, 54, 24, 7, 55, 25],
+	[11, 36, 12],
+
+	// 16
+	[5, 122, 98, 1, 123, 99],
+	[7, 73, 45, 3, 74, 46],
+	[15, 43, 19, 2, 44, 20],
+	[3, 45, 15, 13, 46, 16],
+
+	// 17
+	[1, 135, 107, 5, 136, 108],
+	[10, 74, 46, 1, 75, 47],
+	[1, 50, 22, 15, 51, 23],
+	[2, 42, 14, 17, 43, 15],
+
+	// 18
+	[5, 150, 120, 1, 151, 121],
+	[9, 69, 43, 4, 70, 44],
+	[17, 50, 22, 1, 51, 23],
+	[2, 42, 14, 19, 43, 15],
+
+	// 19
+	[3, 141, 113, 4, 142, 114],
+	[3, 70, 44, 11, 71, 45],
+	[17, 47, 21, 4, 48, 22],
+	[9, 39, 13, 16, 40, 14],
+
+	// 20
+	[3, 135, 107, 5, 136, 108],
+	[3, 67, 41, 13, 68, 42],
+	[15, 54, 24, 5, 55, 25],
+	[15, 43, 15, 10, 44, 16],
+
+	// 21
+	[4, 144, 116, 4, 145, 117],
+	[17, 68, 42],
+	[17, 50, 22, 6, 51, 23],
+	[19, 46, 16, 6, 47, 17],
+
+	// 22
+	[2, 139, 111, 7, 140, 112],
+	[17, 74, 46],
+	[7, 54, 24, 16, 55, 25],
+	[34, 37, 13],
+
+	// 23
+	[4, 151, 121, 5, 152, 122],
+	[4, 75, 47, 14, 76, 48],
+	[11, 54, 24, 14, 55, 25],
+	[16, 45, 15, 14, 46, 16],
+
+	// 24
+	[6, 147, 117, 4, 148, 118],
+	[6, 73, 45, 14, 74, 46],
+	[11, 54, 24, 16, 55, 25],
+	[30, 46, 16, 2, 47, 17],
+
+	// 25
+	[8, 132, 106, 4, 133, 107],
+	[8, 75, 47, 13, 76, 48],
+	[7, 54, 24, 22, 55, 25],
+	[22, 45, 15, 13, 46, 16],
+
+	// 26
+	[10, 142, 114, 2, 143, 115],
+	[19, 74, 46, 4, 75, 47],
+	[28, 50, 22, 6, 51, 23],
+	[33, 46, 16, 4, 47, 17],
+
+	// 27
+	[8, 152, 122, 4, 153, 123],
+	[22, 73, 45, 3, 74, 46],
+	[8, 53, 23, 26, 54, 24],
+	[12, 45, 15, 28, 46, 16],
+
+	// 28
+	[3, 147, 117, 10, 148, 118],
+	[3, 73, 45, 23, 74, 46],
+	[4, 54, 24, 31, 55, 25],
+	[11, 45, 15, 31, 46, 16],
+
+	// 29
+	[7, 146, 116, 7, 147, 117],
+	[21, 73, 45, 7, 74, 46],
+	[1, 53, 23, 37, 54, 24],
+	[19, 45, 15, 26, 46, 16],
+
+	// 30
+	[5, 145, 115, 10, 146, 116],
+	[19, 75, 47, 10, 76, 48],
+	[15, 54, 24, 25, 55, 25],
+	[23, 45, 15, 25, 46, 16],
+
+	// 31
+	[13, 145, 115, 3, 146, 116],
+	[2, 74, 46, 29, 75, 47],
+	[42, 54, 24, 1, 55, 25],
+	[23, 45, 15, 28, 46, 16],
+
+	// 32
+	[17, 145, 115],
+	[10, 74, 46, 23, 75, 47],
+	[10, 54, 24, 35, 55, 25],
+	[19, 45, 15, 35, 46, 16],
+
+	// 33
+	[17, 145, 115, 1, 146, 116],
+	[14, 74, 46, 21, 75, 47],
+	[29, 54, 24, 19, 55, 25],
+	[11, 45, 15, 46, 46, 16],
+
+	// 34
+	[13, 145, 115, 6, 146, 116],
+	[14, 74, 46, 23, 75, 47],
+	[44, 54, 24, 7, 55, 25],
+	[59, 46, 16, 1, 47, 17],
+
+	// 35
+	[12, 151, 121, 7, 152, 122],
+	[12, 75, 47, 26, 76, 48],
+	[39, 54, 24, 14, 55, 25],
+	[22, 45, 15, 41, 46, 16],
+
+	// 36
+	[6, 151, 121, 14, 152, 122],
+	[6, 75, 47, 34, 76, 48],
+	[46, 54, 24, 10, 55, 25],
+	[2, 45, 15, 64, 46, 16],
+
+	// 37
+	[17, 152, 122, 4, 153, 123],
+	[29, 74, 46, 14, 75, 47],
+	[49, 54, 24, 10, 55, 25],
+	[24, 45, 15, 46, 46, 16],
+
+	// 38
+	[4, 152, 122, 18, 153, 123],
+	[13, 74, 46, 32, 75, 47],
+	[48, 54, 24, 14, 55, 25],
+	[42, 45, 15, 32, 46, 16],
+
+	// 39
+	[20, 147, 117, 4, 148, 118],
+	[40, 75, 47, 7, 76, 48],
+	[43, 54, 24, 22, 55, 25],
+	[10, 45, 15, 67, 46, 16],
+
+	// 40
+	[19, 148, 118, 6, 149, 119],
+	[18, 75, 47, 31, 76, 48],
+	[34, 54, 24, 34, 55, 25],
+	[20, 45, 15, 61, 46, 16]
+];
+
+QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
+	
+	var rsBlock = QRRSBlock.getRsBlockTable(typeNumber, errorCorrectLevel);
+	
+	if (rsBlock === undefined) {
+		throw new Error("bad rs block @ typeNumber:" + typeNumber + "/errorCorrectLevel:" + errorCorrectLevel);
+	}
+
+	var length = rsBlock.length / 3;
+	
+	var list = [];
+	
+	for (var i = 0; i < length; i++) {
+
+		var count = rsBlock[i * 3 + 0];
+		var totalCount = rsBlock[i * 3 + 1];
+		var dataCount  = rsBlock[i * 3 + 2];
+
+		for (var j = 0; j < count; j++) {
+			list.push(new QRRSBlock(totalCount, dataCount) );	
+		}
+	}
+	
+	return list;
+};
+
+QRRSBlock.getRsBlockTable = function(typeNumber, errorCorrectLevel) {
+
+	switch(errorCorrectLevel) {
+	case QRErrorCorrectLevel.L :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+	case QRErrorCorrectLevel.M :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+	case QRErrorCorrectLevel.Q :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+	case QRErrorCorrectLevel.H :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+	default :
+		return undefined;
+	}
+};
+
+module.exports = QRRSBlock;
+
+},"QRUtil":function(module,exports,require){
+var QRMode = require('./QRMode');
+var QRPolynomial = require('./QRPolynomial');
+var QRMath = require('./QRMath');
+var QRMaskPattern = require('./QRMaskPattern');
+
+var QRUtil = {
+
+    PATTERN_POSITION_TABLE : [
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],        
+        [6, 32, 58],
+        [6, 34, 62],
+        [6, 26, 46, 66],
+        [6, 26, 48, 70],
+        [6, 26, 50, 74],
+        [6, 30, 54, 78],
+        [6, 30, 56, 82],
+        [6, 30, 58, 86],
+        [6, 34, 62, 90],
+        [6, 28, 50, 72, 94],
+        [6, 26, 50, 74, 98],
+        [6, 30, 54, 78, 102],
+        [6, 28, 54, 80, 106],
+        [6, 32, 58, 84, 110],
+        [6, 30, 58, 86, 114],
+        [6, 34, 62, 90, 118],
+        [6, 26, 50, 74, 98, 122],
+        [6, 30, 54, 78, 102, 126],
+        [6, 26, 52, 78, 104, 130],
+        [6, 30, 56, 82, 108, 134],
+        [6, 34, 60, 86, 112, 138],
+        [6, 30, 58, 86, 114, 142],
+        [6, 34, 62, 90, 118, 146],
+        [6, 30, 54, 78, 102, 126, 150],
+        [6, 24, 50, 76, 102, 128, 154],
+        [6, 28, 54, 80, 106, 132, 158],
+        [6, 32, 58, 84, 110, 136, 162],
+        [6, 26, 54, 82, 110, 138, 166],
+        [6, 30, 58, 86, 114, 142, 170]
+    ],
+
+    G15 : (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0),
+    G18 : (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0),
+    G15_MASK : (1 << 14) | (1 << 12) | (1 << 10)    | (1 << 4) | (1 << 1),
+
+    getBCHTypeInfo : function(data) {
+        var d = data << 10;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) >= 0) {
+            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );    
+        }
+        return ( (data << 10) | d) ^ QRUtil.G15_MASK;
+    },
+
+    getBCHTypeNumber : function(data) {
+        var d = data << 12;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
+            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );    
+        }
+        return (data << 12) | d;
+    },
+
+    getBCHDigit : function(data) {
+
+        var digit = 0;
+
+        while (data !== 0) {
+            digit++;
+            data >>>= 1;
+        }
+
+        return digit;
+    },
+
+    getPatternPosition : function(typeNumber) {
+        return QRUtil.PATTERN_POSITION_TABLE[typeNumber - 1];
+    },
+
+    getMask : function(maskPattern, i, j) {
+        
+        switch (maskPattern) {
+            
+        case QRMaskPattern.PATTERN000 : return (i + j) % 2 === 0;
+        case QRMaskPattern.PATTERN001 : return i % 2 === 0;
+        case QRMaskPattern.PATTERN010 : return j % 3 === 0;
+        case QRMaskPattern.PATTERN011 : return (i + j) % 3 === 0;
+        case QRMaskPattern.PATTERN100 : return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 === 0;
+        case QRMaskPattern.PATTERN101 : return (i * j) % 2 + (i * j) % 3 === 0;
+        case QRMaskPattern.PATTERN110 : return ( (i * j) % 2 + (i * j) % 3) % 2 === 0;
+        case QRMaskPattern.PATTERN111 : return ( (i * j) % 3 + (i + j) % 2) % 2 === 0;
+
+        default :
+            throw new Error("bad maskPattern:" + maskPattern);
+        }
+    },
+
+    getErrorCorrectPolynomial : function(errorCorrectLength) {
+
+        var a = new QRPolynomial([1], 0);
+
+        for (var i = 0; i < errorCorrectLength; i++) {
+            a = a.multiply(new QRPolynomial([1, QRMath.gexp(i)], 0) );
+        }
+
+        return a;
+    },
+
+    getLengthInBits : function(mode, type) {
+
+        if (1 <= type && type < 10) {
+
+            // 1 - 9
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 10;
+            case QRMode.MODE_ALPHA_NUM  : return 9;
+            case QRMode.MODE_8BIT_BYTE  : return 8;
+            case QRMode.MODE_KANJI      : return 8;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 27) {
+
+            // 10 - 26
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 12;
+            case QRMode.MODE_ALPHA_NUM  : return 11;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 10;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 41) {
+
+            // 27 - 40
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 14;
+            case QRMode.MODE_ALPHA_NUM  : return 13;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 12;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else {
+            throw new Error("type:" + type);
+        }
+    },
+
+    getLostPoint : function(qrCode) {
+        
+        var moduleCount = qrCode.getModuleCount();
+        var lostPoint = 0;
+        var row = 0; 
+        var col = 0;
+
+        
+        // LEVEL1
+        
+        for (row = 0; row < moduleCount; row++) {
+
+            for (col = 0; col < moduleCount; col++) {
+
+                var sameCount = 0;
+                var dark = qrCode.isDark(row, col);
+
+                for (var r = -1; r <= 1; r++) {
+
+                    if (row + r < 0 || moduleCount <= row + r) {
+                        continue;
+                    }
+
+                    for (var c = -1; c <= 1; c++) {
+
+                        if (col + c < 0 || moduleCount <= col + c) {
+                            continue;
+                        }
+
+                        if (r === 0 && c === 0) {
+                            continue;
+                        }
+
+                        if (dark === qrCode.isDark(row + r, col + c) ) {
+                            sameCount++;
+                        }
+                    }
+                }
+
+                if (sameCount > 5) {
+                    lostPoint += (3 + sameCount - 5);
+                }
+            }
+        }
+
+        // LEVEL2
+
+        for (row = 0; row < moduleCount - 1; row++) {
+            for (col = 0; col < moduleCount - 1; col++) {
+                var count = 0;
+                if (qrCode.isDark(row,     col    ) ) count++;
+                if (qrCode.isDark(row + 1, col    ) ) count++;
+                if (qrCode.isDark(row,     col + 1) ) count++;
+                if (qrCode.isDark(row + 1, col + 1) ) count++;
+                if (count === 0 || count === 4) {
+                    lostPoint += 3;
+                }
+            }
+        }
+
+        // LEVEL3
+
+        for (row = 0; row < moduleCount; row++) {
+            for (col = 0; col < moduleCount - 6; col++) {
+                if (qrCode.isDark(row, col) && 
+                        !qrCode.isDark(row, col + 1) && 
+                         qrCode.isDark(row, col + 2) && 
+                         qrCode.isDark(row, col + 3) && 
+                         qrCode.isDark(row, col + 4) && 
+                        !qrCode.isDark(row, col + 5) && 
+                         qrCode.isDark(row, col + 6) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount - 6; row++) {
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row + 1, col) &&
+                         qrCode.isDark(row + 2, col) &&
+                         qrCode.isDark(row + 3, col) &&
+                         qrCode.isDark(row + 4, col) &&
+                        !qrCode.isDark(row + 5, col) &&
+                         qrCode.isDark(row + 6, col) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        // LEVEL4
+        
+        var darkCount = 0;
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount; row++) {
+                if (qrCode.isDark(row, col) ) {
+                    darkCount++;
+                }
+            }
+        }
+        
+        var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+        lostPoint += ratio * 10;
+
+        return lostPoint;       
+    }
+
+};
+
+module.exports = QRUtil;
+
+},"index":function(module,exports,require){
+//---------------------------------------------------------------------
+// QRCode for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//   http://www.opensource.org/licenses/mit-license.php
+//
+// The word "QR Code" is registered trademark of 
+// DENSO WAVE INCORPORATED
+//   http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+// Modified to work in node for this project (and some refactoring)
+//---------------------------------------------------------------------
+
+var QR8bitByte = require('./QR8bitByte');
+var QRUtil = require('./QRUtil');
+var QRPolynomial = require('./QRPolynomial');
+var QRRSBlock = require('./QRRSBlock');
+var QRBitBuffer = require('./QRBitBuffer');
+
+function QRCode(typeNumber, errorCorrectLevel) {
+	this.typeNumber = typeNumber;
+	this.errorCorrectLevel = errorCorrectLevel;
+	this.modules = null;
+	this.moduleCount = 0;
+	this.dataCache = null;
+	this.dataList = [];
+}
+
+QRCode.prototype = {
+	
+	addData : function(data) {
+		var newData = new QR8bitByte(data);
+		this.dataList.push(newData);
+		this.dataCache = null;
+	},
+	
+	isDark : function(row, col) {
+		if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
+			throw new Error(row + "," + col);
+		}
+		return this.modules[row][col];
+	},
+
+	getModuleCount : function() {
+		return this.moduleCount;
+	},
+	
+	make : function() {
+		// Calculate automatically typeNumber if provided is < 1
+		if (this.typeNumber < 1 ){
+			var typeNumber = 1;
+			for (typeNumber = 1; typeNumber < 40; typeNumber++) {
+				var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, this.errorCorrectLevel);
+
+				var buffer = new QRBitBuffer();
+				var totalDataCount = 0;
+				for (var i = 0; i < rsBlocks.length; i++) {
+					totalDataCount += rsBlocks[i].dataCount;
+				}
+
+				for (var x = 0; x < this.dataList.length; x++) {
+					var data = this.dataList[x];
+					buffer.put(data.mode, 4);
+					buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+					data.write(buffer);
+				}
+				if (buffer.getLengthInBits() <= totalDataCount * 8)
+					break;
+			}
+			this.typeNumber = typeNumber;
+		}
+		this.makeImpl(false, this.getBestMaskPattern() );
+	},
+	
+	makeImpl : function(test, maskPattern) {
+		
+		this.moduleCount = this.typeNumber * 4 + 17;
+		this.modules = new Array(this.moduleCount);
+		
+		for (var row = 0; row < this.moduleCount; row++) {
+			
+			this.modules[row] = new Array(this.moduleCount);
+			
+			for (var col = 0; col < this.moduleCount; col++) {
+				this.modules[row][col] = null;//(col + row) % 3;
+			}
+		}
+	
+		this.setupPositionProbePattern(0, 0);
+		this.setupPositionProbePattern(this.moduleCount - 7, 0);
+		this.setupPositionProbePattern(0, this.moduleCount - 7);
+		this.setupPositionAdjustPattern();
+		this.setupTimingPattern();
+		this.setupTypeInfo(test, maskPattern);
+		
+		if (this.typeNumber >= 7) {
+			this.setupTypeNumber(test);
+		}
+	
+		if (this.dataCache === null) {
+			this.dataCache = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
+		}
+	
+		this.mapData(this.dataCache, maskPattern);
+	},
+
+	setupPositionProbePattern : function(row, col)  {
+		
+		for (var r = -1; r <= 7; r++) {
+			
+			if (row + r <= -1 || this.moduleCount <= row + r) continue;
+			
+			for (var c = -1; c <= 7; c++) {
+				
+				if (col + c <= -1 || this.moduleCount <= col + c) continue;
+				
+				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) || 
+                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) || 
+                     (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+					this.modules[row + r][col + c] = true;
+				} else {
+					this.modules[row + r][col + c] = false;
+				}
+			}		
+		}		
+	},
+	
+	getBestMaskPattern : function() {
+	
+		var minLostPoint = 0;
+		var pattern = 0;
+	
+		for (var i = 0; i < 8; i++) {
+			
+			this.makeImpl(true, i);
+	
+			var lostPoint = QRUtil.getLostPoint(this);
+	
+			if (i === 0 || minLostPoint >  lostPoint) {
+				minLostPoint = lostPoint;
+				pattern = i;
+			}
+		}
+	
+		return pattern;
+	},
+	
+	createMovieClip : function(target_mc, instance_name, depth) {
+	
+		var qr_mc = target_mc.createEmptyMovieClip(instance_name, depth);
+		var cs = 1;
+	
+		this.make();
+
+		for (var row = 0; row < this.modules.length; row++) {
+			
+			var y = row * cs;
+			
+			for (var col = 0; col < this.modules[row].length; col++) {
+	
+				var x = col * cs;
+				var dark = this.modules[row][col];
+			
+				if (dark) {
+					qr_mc.beginFill(0, 100);
+					qr_mc.moveTo(x, y);
+					qr_mc.lineTo(x + cs, y);
+					qr_mc.lineTo(x + cs, y + cs);
+					qr_mc.lineTo(x, y + cs);
+					qr_mc.endFill();
+				}
+			}
+		}
+		
+		return qr_mc;
+	},
+
+	setupTimingPattern : function() {
+		
+		for (var r = 8; r < this.moduleCount - 8; r++) {
+			if (this.modules[r][6] !== null) {
+				continue;
+			}
+			this.modules[r][6] = (r % 2 === 0);
+		}
+	
+		for (var c = 8; c < this.moduleCount - 8; c++) {
+			if (this.modules[6][c] !== null) {
+				continue;
+			}
+			this.modules[6][c] = (c % 2 === 0);
+		}
+	},
+	
+	setupPositionAdjustPattern : function() {
+	
+		var pos = QRUtil.getPatternPosition(this.typeNumber);
+		
+		for (var i = 0; i < pos.length; i++) {
+		
+			for (var j = 0; j < pos.length; j++) {
+			
+				var row = pos[i];
+				var col = pos[j];
+				
+				if (this.modules[row][col] !== null) {
+					continue;
+				}
+				
+				for (var r = -2; r <= 2; r++) {
+				
+					for (var c = -2; c <= 2; c++) {
+					
+						if (Math.abs(r) === 2 || 
+                            Math.abs(c) === 2 ||
+                            (r === 0 && c === 0) ) {
+							this.modules[row + r][col + c] = true;
+						} else {
+							this.modules[row + r][col + c] = false;
+						}
+					}
+				}
+			}
+		}
+	},
+	
+	setupTypeNumber : function(test) {
+	
+		var bits = QRUtil.getBCHTypeNumber(this.typeNumber);
+        var mod;
+	
+		for (var i = 0; i < 18; i++) {
+			mod = (!test && ( (bits >> i) & 1) === 1);
+			this.modules[Math.floor(i / 3)][i % 3 + this.moduleCount - 8 - 3] = mod;
+		}
+	
+		for (var x = 0; x < 18; x++) {
+			mod = (!test && ( (bits >> x) & 1) === 1);
+			this.modules[x % 3 + this.moduleCount - 8 - 3][Math.floor(x / 3)] = mod;
+		}
+	},
+	
+	setupTypeInfo : function(test, maskPattern) {
+	
+		var data = (this.errorCorrectLevel << 3) | maskPattern;
+		var bits = QRUtil.getBCHTypeInfo(data);
+        var mod;
+	
+		// vertical		
+		for (var v = 0; v < 15; v++) {
+	
+			mod = (!test && ( (bits >> v) & 1) === 1);
+	
+			if (v < 6) {
+				this.modules[v][8] = mod;
+			} else if (v < 8) {
+				this.modules[v + 1][8] = mod;
+			} else {
+				this.modules[this.moduleCount - 15 + v][8] = mod;
+			}
+		}
+	
+		// horizontal
+		for (var h = 0; h < 15; h++) {
+	
+			mod = (!test && ( (bits >> h) & 1) === 1);
+			
+			if (h < 8) {
+				this.modules[8][this.moduleCount - h - 1] = mod;
+			} else if (h < 9) {
+				this.modules[8][15 - h - 1 + 1] = mod;
+			} else {
+				this.modules[8][15 - h - 1] = mod;
+			}
+		}
+	
+		// fixed module
+		this.modules[this.moduleCount - 8][8] = (!test);
+	
+	},
+	
+	mapData : function(data, maskPattern) {
+		
+		var inc = -1;
+		var row = this.moduleCount - 1;
+		var bitIndex = 7;
+		var byteIndex = 0;
+		
+		for (var col = this.moduleCount - 1; col > 0; col -= 2) {
+	
+			if (col === 6) col--;
+	
+			while (true) {
+	
+				for (var c = 0; c < 2; c++) {
+					
+					if (this.modules[row][col - c] === null) {
+						
+						var dark = false;
+	
+						if (byteIndex < data.length) {
+							dark = ( ( (data[byteIndex] >>> bitIndex) & 1) === 1);
+						}
+	
+						var mask = QRUtil.getMask(maskPattern, row, col - c);
+	
+						if (mask) {
+							dark = !dark;
+						}
+						
+						this.modules[row][col - c] = dark;
+						bitIndex--;
+	
+						if (bitIndex === -1) {
+							byteIndex++;
+							bitIndex = 7;
+						}
+					}
+				}
+								
+				row += inc;
+	
+				if (row < 0 || this.moduleCount <= row) {
+					row -= inc;
+					inc = -inc;
+					break;
+				}
+			}
+		}
+		
+	}
+
+};
+
+QRCode.PAD0 = 0xEC;
+QRCode.PAD1 = 0x11;
+
+QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
+	
+	var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectLevel);
+	
+	var buffer = new QRBitBuffer();
+	
+	for (var i = 0; i < dataList.length; i++) {
+		var data = dataList[i];
+		buffer.put(data.mode, 4);
+		buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+		data.write(buffer);
+	}
+
+	// calc num max data.
+	var totalDataCount = 0;
+	for (var x = 0; x < rsBlocks.length; x++) {
+		totalDataCount += rsBlocks[x].dataCount;
+	}
+
+	if (buffer.getLengthInBits() > totalDataCount * 8) {
+		throw new Error("code length overflow. (" + 
+            buffer.getLengthInBits() + 
+            ">" +  
+            totalDataCount * 8 + 
+            ")");
+	}
+
+	// end code
+	if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+		buffer.put(0, 4);
+	}
+
+	// padding
+	while (buffer.getLengthInBits() % 8 !== 0) {
+		buffer.putBit(false);
+	}
+
+	// padding
+	while (true) {
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD0, 8);
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD1, 8);
+	}
+
+	return QRCode.createBytes(buffer, rsBlocks);
+};
+
+QRCode.createBytes = function(buffer, rsBlocks) {
+
+	var offset = 0;
+	
+	var maxDcCount = 0;
+	var maxEcCount = 0;
+	
+	var dcdata = new Array(rsBlocks.length);
+	var ecdata = new Array(rsBlocks.length);
+	
+	for (var r = 0; r < rsBlocks.length; r++) {
+
+		var dcCount = rsBlocks[r].dataCount;
+		var ecCount = rsBlocks[r].totalCount - dcCount;
+
+		maxDcCount = Math.max(maxDcCount, dcCount);
+		maxEcCount = Math.max(maxEcCount, ecCount);
+		
+		dcdata[r] = new Array(dcCount);
+		
+		for (var i = 0; i < dcdata[r].length; i++) {
+			dcdata[r][i] = 0xff & buffer.buffer[i + offset];
+		}
+		offset += dcCount;
+		
+		var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+		var rawPoly = new QRPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+		var modPoly = rawPoly.mod(rsPoly);
+		ecdata[r] = new Array(rsPoly.getLength() - 1);
+		for (var x = 0; x < ecdata[r].length; x++) {
+            var modIndex = x + modPoly.getLength() - ecdata[r].length;
+			ecdata[r][x] = (modIndex >= 0)? modPoly.get(modIndex) : 0;
+		}
+
+	}
+	
+	var totalCodeCount = 0;
+	for (var y = 0; y < rsBlocks.length; y++) {
+		totalCodeCount += rsBlocks[y].totalCount;
+	}
+
+	var data = new Array(totalCodeCount);
+	var index = 0;
+
+	for (var z = 0; z < maxDcCount; z++) {
+		for (var s = 0; s < rsBlocks.length; s++) {
+			if (z < dcdata[s].length) {
+				data[index++] = dcdata[s][z];
+			}
+		}
+	}
+
+	for (var xx = 0; xx < maxEcCount; xx++) {
+		for (var t = 0; t < rsBlocks.length; t++) {
+			if (xx < ecdata[t].length) {
+				data[index++] = ecdata[t][xx];
+			}
+		}
+	}
+
+	return data;
+
+};
+
+module.exports = QRCode;
+
+}},cache={};function req(n){n=n.replace(/^\.\//,'').replace(/\.js$/,'');if(!cache[n]){let m={exports:{}};cache[n]=m;mods[n](m,m.exports,req)}return cache[n].exports}return req("index")})();
+let monthly=[],customers=[],admin=true;const KEY='rota-demo-v32-isolated';
+Object.assign(defaults,{pix:'teste@example.invalid',name:'EMPRESA TESTE',phone:'',empresa:'ROTA SEGURANÇA & TECNOLOGIA (TESTE)',cnpj:'NÃO INFORMADO',endereco:'Av. Treze de Setembro, 1461 – Macapá/AP',carro:80});
+function shiftMonth(m,n){let [y,k]=m.split('-').map(Number),d=new Date(y,k-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function seed(){let m=today().slice(0,7);db={clients:[],payments:[],expenses:[],charges:{},config:{...defaults}};monthly=[];customers=[];for(let [i,name,models] of [[1,'Gabriel Silva',['Honda CG']],[2,'Marcos Santos',['Honda Biz']],[3,'Raul Felipe',['Hilux','Honda Bros','Strada']]]){customers.push({id:'c'+i,nome:name,whatsapp:'',endereco:'Rua Exemplo, '+i});models.forEach((model,j)=>db.clients.push({id:'v'+i+j,customerId:'c'+i,name,phone:'',model,plate:'TEST'+i+j,type:model.includes('Honda')?'moto':'carro',fee:model.includes('Honda')?60:80,day:i===3?10:30,start:m,inactive:false}))}autoInvoices();let c=db.clients[1];db.payments.push({id:uid(),cid:c.id,month:m,amount:c.fee,date:today(),method:'Pix'});autoInvoices();save()}
+function save(){localStorage.setItem(KEY,JSON.stringify({db,monthly,customers}))}
+function resetDemo(){if(confirm('Reiniciar somente os dados fictícios?')){seed();render()}}
+function paidAmount(id,m){return db.payments.filter(p=>p.cid===id&&p.month===m).reduce((s,p)=>s+Number(p.amount),0)}
+function autoInvoices(date=today()){for(let c of db.clients){if(c.inactive||!c.day||!(c.fee>0))continue;let list=monthly.filter(x=>x.veiculo_id===c.id).sort((a,b)=>a.referencia.localeCompare(b.referencia));let last=list.at(-1);let m=last?last.referencia.slice(0,7):c.start;for(let i=0;i<1200;i++){if(last&&!last.cancelada&&paidAmount(c.id,m)<Number(last.valor)&&last.vencimento>=date)break;if(last&&last.cancelada)break;if(last)m=shiftMonth(m,1);if(monthly.some(x=>x.veiculo_id===c.id&&x.referencia===m+'-01'))break;last={id:uid(),veiculo_id:c.id,referencia:m+'-01',vencimento:due(c,m),valor:c.fee,cancelada:false};monthly.push(last)}}}
+function syncVehicle(c){for(let x of monthly.filter(x=>x.veiculo_id===c.id&&!x.cancelada)){let p=paidAmount(c.id,x.referencia.slice(0,7));if(p>=x.valor)continue;if(c.fee<p)throw Error('Novo valor inferior ao pagamento parcial já recebido.');x.history??=[];x.history.push({valor:x.valor,vencimento:x.vencimento,at:today()});x.valor=c.fee;x.vencimento=due(c,x.referencia.slice(0,7))}}
+async function commit(fn){let old=JSON.stringify({db,monthly,customers});try{fn();for(let c of db.clients){if(!c.customerId){c.customerId=uid();customers.push({id:c.customerId,nome:c.name,whatsapp:c.phone,endereco:''})}let prev=JSON.parse(old).db.clients.find(v=>v.id===c.id);if(prev&&(prev.day!==c.day||prev.fee!==c.fee))syncVehicle(c)}autoInvoices();save();render();return true}catch(e){({db,monthly,customers}=JSON.parse(old));alert(e.message);render();return false}}
+function generateMore(){autoInvoices();save();render()}
+function deleteVehicle(id){if(confirm('Excluir veículo fictício e seus registros?'))commit(()=>{db.clients=db.clients.filter(c=>c.id!==id);monthly=monthly.filter(x=>x.veiculo_id!==id);db.payments=db.payments.filter(p=>p.cid!==id)})}
+function serviceAction(id){let c=db.clients.find(c=>c.id===id);if(confirm(c.inactive?'Reativar?':'Cancelar serviço?'))commit(()=>{c.inactive=!c.inactive;if(c.inactive)for(let x of monthly.filter(x=>x.veiculo_id===id&&x.vencimento>=today()&&!paidAmount(id,x.referencia.slice(0,7))))x.cancelada=true;else c.reactivation=today()})}
+function cancelInvoice(id,m){let x=monthly.find(x=>x.veiculo_id===id&&x.referencia===m+'-01');let reason=prompt('Motivo do cancelamento');if(reason&&x&&!paidAmount(id,m))commit(()=>{x.cancelada=true;x.motivo_cancelamento=reason})}
+function editCustomer(id){let c=customers.find(x=>x.id===id);$('clientDetail').innerHTML=`<section><form onsubmit="saveCustomer(event,'${id}')">${field('Nome','ecn','text',c.nome,'required')}${field('WhatsApp','ecp','tel',c.whatsapp)}${field('Endereço','eca','text',c.endereco)}<button>Salvar</button></form></section>`;$('clientDetail').scrollIntoView()}
+function saveCustomer(e,id){e.preventDefault();commit(()=>{let c=customers.find(x=>x.id===id);Object.assign(c,{nome:$('ecn').value,whatsapp:$('ecp').value,endereco:$('eca').value});for(let v of db.clients.filter(v=>v.customerId===id)){v.name=c.nome;v.phone=c.whatsapp}})}
+attachment=function(id){let f=db.payments.find(p=>p.id===id)?.file;if(f?.data){let a=document.createElement('a');a.href=f.data;a.download=f.name;a.click()}};
+let filters={search:'',status:'all',order:'az',month:'',day:''};
+invoiceView=function(){let f=filters, status=x=>x.cancelled?'cancel':!x.balance?'paid':x.paid?'partial':x.due<today()?'late':'future',norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();let all=[...bills(),...monthly.filter(x=>x.cancelada).flatMap(x=>{let c=db.clients.find(c=>c.id===x.veiculo_id);return c?[{c:{...c,fee:x.valor},m:x.referencia.slice(0,7),due:x.vencimento,cancelled:true,balance:0,p:[]}]:[]})];let list=all.filter(x=>(f.status==='all'||status(x)===f.status)&&(!f.month||x.m===f.month)&&(!f.day||Number(x.due.slice(-2))===Number(f.day))&&norm([x.c.name,x.c.model,x.c.plate].join(' ')).includes(norm(f.search)));let groups=Object.values(groupClients(list,true));groups.sort((a,b)=>f.order==='value'?b.reduce((s,x)=>s+x.balance,0)-a.reduce((s,x)=>s+x.balance,0):f.order==='date'?a.map(x=>x.due).sort()[0].localeCompare(b.map(x=>x.due).sort()[0]):a[0].c.name.localeCompare(b[0].c.name,'pt-BR')*(f.order==='za'?-1:1));let opts=(a,v)=>a.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('');return `<section><h2>Pagamentos por titular</h2><div class="grid">${[['Recebido',list.reduce((s,x)=>s+(x.paid||0),0)],['A vencer',list.filter(x=>x.due>=today()).reduce((s,x)=>s+x.balance,0)],['Em atraso',list.filter(x=>x.due<today()).reduce((s,x)=>s+x.balance,0)],['Titulares',groups.length]].map(([k,v])=>`<article>${k}<b class="metric">${k==='Titulares'?v:money(v)}</b></article>`).join('')}</div><input placeholder="Nome, placa ou modelo" value="${esc(f.search)}" oninput="filters.search=this.value;refreshDemo()"><div class="grid"><label>Situação<select onchange="filters.status=this.value;refreshDemo()">${opts([['all','Todas'],['future','A vencer'],['late','Vencidas'],['partial','Parciais'],['paid','Quitadas'],['cancel','Canceladas']],f.status)}</select></label><label>Ordenação<select onchange="filters.order=this.value;refreshDemo()">${opts([['az','Nome A–Z'],['za','Nome Z–A'],['date','Vencimento'],['value','Maior saldo']],f.order)}</select></label><label>Mês de referência<input type="month" value="${f.month}" onchange="filters.month=this.value;refreshDemo()"></label><label>Dia de vencimento<input type="number" min="1" max="31" value="${f.day}" onchange="filters.day=this.value;refreshDemo()"></label></div><button class="secondary" onclick="document.querySelectorAll('#invoiceList details').forEach(x=>x.open=!x.open)">Expandir / recolher</button><div id="invoiceList">${groups.map(g=>`<details class="holder"><summary><b>${esc(g[0].c.name)}</b><small>${new Set(g.map(x=>x.c.id)).size} veículo(s) · ${money(g.reduce((s,x)=>s+x.balance,0))}</small></summary>${g.some(x=>x.balance)?`<button class="secondary" onclick="bulk32('${g[0].c.customerId}')">Pagamento coletivo</button> <button class="secondary" onclick="collectiveInvoice('${g[0].c.customerId}')">Fatura consolidada PDF</button>`:''}${Object.values(Object.groupBy(g,x=>x.c.id)).map(v=>`<div class="vehicle"><b>${esc(v[0].c.model)} · ${esc(v[0].c.plate)}</b>${v.sort((a,b)=>a.due.localeCompare(b.due)).map(x=>`<div class="line"><b>${x.due.split('-').reverse().join('/')} · ${money(x.c.fee)}</b><small>${({cancel:'Cancelada',paid:'Quitada',partial:'Parcial',late:'Vencida',future:'A vencer'})[status(x)]} · Saldo ${money(x.balance)}</small><div class="actions">${x.balance?`<button onclick="pay('${x.c.id}','${x.m}')">Registrar pagamento</button><button class="secondary" onclick="invoicePDF('${x.c.id}','${x.m}')">Fatura PDF</button><button class="secondary" onclick="copyPixOfficial(${x.balance})">Copiar Pix</button><button class="secondary" onclick="discount32('${x.c.id}','${x.m}')">Desconto</button>${admin&&!x.p.length?`<button class="secondary" onclick="cancelInvoice('${x.c.id}','${x.m}')">Cancelar</button>`:''}`:''}</div>${x.p.map(p=>`<small>${esc(p.date)} · ${money(p.amount)} <button class="secondary" onclick="receipt32('${p.id}')">Recibo</button><button class="secondary" onclick="reverse32('${p.id}')">Estornar</button> ${p.file?`<button onclick="attachment('${p.id}')">Comprovante</button>`:''}</small>`).join('')}</div>`).join('')}</div>`).join('')}</details>`).join('')||'Nenhum registro.'}</div></section><div id="detail"></div>`};
+function refreshDemo(){let active=document.activeElement, pos=active.selectionStart;let tmp=document.createElement('div');tmp.innerHTML=invoiceView();$('invoiceList').innerHTML=tmp.querySelector('#invoiceList').innerHTML;document.querySelector('#main .grid').innerHTML=tmp.querySelector('.grid').innerHTML}
+function invoicePDF(id,m){return invoiceDocument(bills().filter(x=>x.c.id===id&&x.m===m&&x.balance>0),false)}
+function collectiveInvoice(id){return invoiceDocument(bills().filter(x=>x.c.customerId===id&&x.balance>0&&!x.cancelled),true)}
+async function copyExactPix(doc, value, notify){
+ const code=String(value); const win=doc.defaultView; let ok=false;
+ const active=doc.activeElement; const t=doc.createElement('textarea');
+ t.value=code;t.readOnly=true;t.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';doc.body.appendChild(t);
+ try{t.focus();t.select();t.setSelectionRange(0,code.length);ok=doc.execCommand('copy')===true}catch(e){}finally{t.remove();active?.focus?.()}
+ if(!ok){try{await win.navigator.clipboard.writeText(code);ok=true}catch(e){}}
+ notify(ok);return ok;
+}
+function invoiceDocument(xs,collective){if(!xs.length)return feedback("Nenhuma cobrança em aberto.","warning");xs.sort((a,b)=>a.due.localeCompare(b.due));let x=xs[0],m=collective?"Consolidada":x.m,c=customers.find(c=>c.id===x.c.customerId)||{},total=xs.reduce((sum,y)=>sum+Math.round(y.balance*100),0)/100,code=pix(total),qr=new QR(-1,1);if(!db.config.pix||db.config.pix==='teste@example.invalid'||!db.config.name||db.config.name==='EMPRESA TESTE'){alert('Configure os dados reais do Pix antes de emitir a fatura.');return;}qr.addData(code);qr.make();let n=qr.getModuleCount(),path='';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(qr.isDark(r,k))path+=`M${k+4} ${r+4}h1v1h-1z`;let svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n+8} ${n+8}" width="180"><rect width="100%" height="100%" fill="white"/><path d="${path}" fill="black"/></svg>`;let w=window.open('','_blank');if(!w)return alert('Permita pop-ups para emitir PDF.');w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fatura ${m}</title><style>*{box-sizing:border-box}body{margin:0;background:#edf0f3;color:#17191d;font:14px/1.5 Arial,sans-serif}.sheet{max-width:760px;margin:28px auto;background:white;border:1px solid #d9dde2;box-shadow:0 8px 32px #0001}.top{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:28px 32px;background:#17191d;color:white;border-bottom:6px solid #b91c24}.brand{font-size:34px;font-weight:900;letter-spacing:4px;line-height:1}.brand span{color:#ef4444}.sub{font-size:10px;letter-spacing:2px;margin-top:8px}.kind{text-align:right;font-size:19px;font-weight:bold}.kind small{display:block;color:#d1d5db;font-size:11px;letter-spacing:1px}.body{padding:28px 32px}.company{font-size:13px;color:#555;margin-bottom:24px}.company strong{color:#17191d;font-size:15px}.label{font-size:10px;text-transform:uppercase;letter-spacing:1.4px;color:#646b74;font-weight:bold;margin-bottom:5px}.client{border-top:1px solid #d9dde2;padding:18px 0}.client strong{font-size:17px}.summary{display:flex;justify-content:space-between;gap:16px;align-items:center;border:1px solid #d9dde2;border-left:5px solid #b91c24;background:#f5f6f7;padding:18px;margin:12px 0 24px}.amount{font-size:32px;font-weight:800;color:#b91c24;line-height:1.2}.details{text-align:right}.pay{display:flex;align-items:center;gap:22px;border:1px solid #d9dde2;padding:16px;margin-top:12px}.pay svg{flex:none;width:160px;height:160px}.paytext{min-width:0;overflow-wrap:anywhere}.code{font:11px/1.5 monospace;overflow-wrap:anywhere;background:#f5f6f7;border:1px solid #d9dde2;padding:12px;margin:8px 0 20px}.foot{border-top:1px solid #d9dde2;padding:18px 32px;color:#555;font-size:11px;display:flex;justify-content:space-between;gap:12px}.foot b{color:#b91c24}.action{display:block;margin:20px auto;padding:12px 22px;background:#b91c24;color:white;border:0;border-radius:6px;font-weight:bold;cursor:pointer}.ref{overflow-wrap:anywhere;font-size:11px;color:#555}.receipt-note{border:1px solid #d9dde2;padding:18px;margin:20px 0}.paid{font-weight:bold;color:#17191d;border:2px solid #17191d;padding:6px 12px;display:inline-block;letter-spacing:1px;font-size:12px}.items{width:100%;border-collapse:collapse;margin:8px 0 24px;font-size:12px}.items th,.items td{padding:9px 6px;border-bottom:1px solid #d9dde2;text-align:left}.items thead,.items tfoot{background:#f5f6f7}.items th:last-child,.items td:last-child{text-align:right}.items tr{break-inside:avoid}.items thead{display:table-header-group}@page{size:A4;margin:12mm}@media print{body{background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{margin:0;max-width:none;box-shadow:none}.action{display:none}.pay,.summary,.receipt-note{break-inside:avoid}}@media screen and (max-width:540px){.sheet{margin:0}.top,.body,.foot{padding:18px}.pay{flex-direction:column;align-items:flex-start}.summary{flex-wrap:wrap}.details{text-align:left}.kind{font-size:15px}}</style></head><body><main class="sheet"><header class="top"><div><div class="brand">RO<span>T</span>A</div><div class="sub">SEGURANÇA &amp; TECNOLOGIA</div></div><div class="kind">${collective?"FATURA CONSOLIDADA":"FATURA"}<small>MENSALIDADE DE RASTREAMENTO</small></div></header><div class="body"><div class="company"><strong>${esc(db.config.empresa)}</strong><br>CNPJ: ${esc(db.config.cnpj)}<br>${esc(db.config.endereco)}</div><div class="client"><div class="label">Cliente</div><strong>${esc(x.c.name)}</strong><br>Endereço: ${esc(c.endereco||'Não informado')}${collective?"":`<br>Veículo: ${esc(x.c.model)} · ${esc(x.c.plate)}`}</div><div class="summary"><div><div class="label">Valor a pagar</div><div class="amount">${money(total)}</div></div><div class="details">${collective?`<div class="label">Cobranças em aberto</div><strong>${xs.length} mensalidade(s)</strong><br>${new Set(xs.map(y=>y.c.id)).size} veículo(s)`:`<div class="label">Vencimento</div><strong>${x.due.split('-').reverse().join('/')}</strong><br>Referência: ${m}`}</div></div>${collective?`<div class="label">Detalhamento das cobranças</div><table class="items"><thead><tr><th>Veículo / placa</th><th>Referência</th><th>Vencimento</th><th>Saldo</th></tr></thead><tbody>${xs.map(y=>`<tr><td>${esc(y.c.model||y.c.type||"Veículo")}<br>${esc(y.c.plate||"Sem placa")}</td><td>${esc(y.m)}</td><td>${esc(y.due.split("-").reverse().join("/"))}</td><td>${money(y.balance)}</td></tr>`).join("")}</tbody><tfoot><tr><th colspan="3">Total a pagar</th><th>${money(total)}</th></tr></tfoot></table>`:""}<div class="label">Pagamento via Pix</div><div class="pay">${svg}<div class="paytext"><strong>Escaneie o QR Code</strong><p>Abra o aplicativo do seu banco e escolha pagar com Pix.</p><div class="label">Beneficiário</div>${esc(db.config.name)}<div class="label" style="margin-top:10px">Chave Pix</div>${esc(db.config.pix)}</div></div><div class="label" style="margin-top:20px">Pix Copia e Cola</div><div class="code" id="pixExact" style="user-select:all">${esc(code)}</div><button type="button" class="action" id="copyInvoicePix" style="margin:8px 0">Copiar Pix</button><div id="pixCopyStatus" class="action" role="status" style="background:none;color:#17191d;padding:0;margin:8px 0"></div></div><footer class="foot"><b>ROTA | RASTREAMENTO VEICULAR</b><span>Segurança e tecnologia para seu veículo.</span></footer></main><button class="action" onclick="print()">Imprimir / salvar PDF</button></body></html>`);w.document.close();w.document.getElementById('copyInvoicePix').addEventListener('click',()=>copyExactPix(w.document,code,ok=>{w.document.getElementById('pixCopyStatus').textContent=ok?'Pix copiado com sucesso!':'Não foi possível copiar automaticamente. Selecione o código acima e pressione Ctrl+C.';if(!ok){let r=w.document.createRange();r.selectNodeContents(w.document.getElementById('pixExact'));let sel=w.getSelection();sel.removeAllRanges();sel.addRange(r)}}));feedback("Documento aberto para impressão ou PDF.","success")}
+
+const oldRender31=render;
+const cats=['Plataforma de rastreamento','Compra de rastreadores','Instalações','Manutenção','Materiais','Marketing','Comissões','Transporte','Impostos e taxas','Outras'];
+function expenseStatus(e){return e.status||'pago'}
+function expensePaid(e){return expenseStatus(e)==='pago'}
+function recurring(){let m=today().slice(0,7);for(let e of [...db.expenses]){if(!e.recurring||e.recurringStopped)continue;let ref=e.ref||e.due?.slice(0,7)||e.date.slice(0,7);let key=e.series||e.id;e.series=key;for(let r=shiftMonth(ref,1),i=0;r<=m&&i<120;r=shiftMonth(r,1),i++){if(db.expenses.some(x=>x.series===key&&(x.ref||x.due?.slice(0,7)||x.date.slice(0,7))===r))continue;db.expenses.push({...e,id:uid(),ref:r,due:due({day:e.day||Number((e.due||e.date).slice(-2))},r),date:'',status:'pendente',file:null})}}}
+function totals31(m){let cash=cashBalance(m),b=bills(),active=db.clients.filter(c=>!c.inactive);return {cash,active,contract:active.reduce((a,c)=>a+Number(c.fee),0),late:b.filter(x=>x.due<today()).reduce((a,x)=>a+x.balance,0),pending:db.expenses.filter(e=>expenseStatus(e)==='pendente'&&e.due?.slice(0,7)===m).reduce((a,e)=>a+e.amount,0)}}
+function cards31(items){return `<div class="grid">${items.map(([k,v])=>`<article>${esc(k)}<b class="metric">${esc(v)}</b></article>`).join('')}</div>`}
+function month31(){return `<label>Mês de referência<input type="month" value="${month}" onchange="month=this.value||today().slice(0,7);render()"></label>`}
+function dashboard31(){let t=totals31(month),b=bills(),now=today();return month31()+`<section><h2>Saldo disponível</h2><b class="metric green">${money(t.cash.closing)}</b><small>Saldo acumulado até o mês selecionado</small></section>`+cards31([['Receita mensal contratada',money(t.contract)],['Recebido no mês',money(t.cash.income)],['Despesas pagas',money(t.cash.expense)],['Resultado de caixa',money(t.cash.result)],['Mensalidades em atraso',money(t.late)],['Despesas pendentes no mês',money(t.pending)],['Clientes ativos',new Set(t.active.map(c=>c.customerId)).size],['Veículos ativos',t.active.length]])+`<section><h3>Central de avisos</h3><div class="line">${b.filter(x=>x.balance&&x.due===now).length} mensalidades vencem hoje <button onclick="filters.status='future';tab='Pagamentos';render()">Consultar</button></div><div class="line">${b.filter(x=>x.balance&&x.due<now).length} mensalidades atrasadas <button onclick="filters.status='late';tab='Pagamentos';render()">Consultar</button></div><div class="line">${db.expenses.filter(e=>expenseStatus(e)==='pendente'&&e.due<=now).length} despesas vencidas ou vencendo hoje <button onclick="tab='Despesas';render()">Consultar</button></div></section>`+chart31()}
+function chart31(){let rows=Array.from({length:6},(_,i)=>{let m=shiftMonth(month,i-5),c=cashBalance(m);return {m,...c}}),max=Math.max(1,...rows.flatMap(r=>[r.income,r.expense]));return `<section><h3>Entradas e saídas — 6 meses</h3>${rows.map(r=>`<div class="line"><b>${r.m}</b><small>Entradas ${money(r.income)}</small><div class="bar31" style="width:${100*r.income/max}%;background:#16803d"></div><small>Saídas ${money(r.expense)}</small><div class="bar31" style="width:${100*r.expense/max}%;background:#b91c24"></div></div>`).join('')}</section>`}
+function expenseForm31(id=''){let e=db.expenses.find(x=>x.id===id)||{};return `<section><h3>${id?'Editar':'Nova'} despesa</h3><form onsubmit="saveExpense31(event,'${id}')">${field('Descrição','ed','text',e.desc||'','required')}<label>Categoria<select id="ec">${cats.map(c=>`<option ${c===e.category?'selected':''}>${c}</option>`).join('')}</select></label>${field('Valor','ev','number',e.amount||'','required min="0.01" step="0.01"')}${field('Vencimento','edue','date',e.due||e.date||today(),'required')}<label>Situação<select id="est"><option value="pendente" ${!expensePaid(e)||!id?'selected':''}>Pendente</option><option value="pago" ${id&&expensePaid(e)?'selected':''}>Pago</option></select></label>${field('Data de pagamento (se pago)','epd','date',e.date||today())}<label><input style="width:auto" type="checkbox" id="erec" ${e.recurring?'checked':''}> Recorrente mensal</label><label>Comprovante (opcional)<input id="expenseFile32" type="file" accept="image/jpeg,image/png,application/pdf"></label><button>Salvar despesa</button></form></section>`}
+async function saveExpense31(ev,id){ev.preventDefault();let status=$('est').value,d=$('edue').value,date=status==='pago'?$('epd').value:'';if(status==='pago'&&!date)return alert('Informe a data de pagamento');let file;try{file=await file32($('expenseFile32').files[0])}catch(e){return alert(e.message)};let v={...(file?{file}:{}),desc:$('ed').value,category:$('ec').value,amount:Number($('ev').value),due:d,date,status,recurring:$('erec').checked,day:Number(d.slice(-2)),ref:d.slice(0,7)};commit(()=>{let e=db.expenses.find(x=>x.id===id);if(e)Object.assign(e,v);else db.expenses.push({...v,id:uid()});recurring()})}
+let ef31='all';function expenses31(){let list=db.expenses.filter(e=>(e.due||e.date).slice(0,7)===month&&(ef31==='all'||expenseStatus(e)===ef31));return month31()+cards31([['Pagas',money(list.filter(expensePaid).reduce((a,e)=>a+e.amount,0))],['Pendentes',money(list.filter(e=>expenseStatus(e)==='pendente').reduce((a,e)=>a+e.amount,0))]])+`<section><button onclick="$('expenseDetail').innerHTML=expenseForm31()">+ Nova despesa</button><label>Situação<select onchange="ef31=this.value;render()"><option value="all">Todas</option><option value="pago" ${ef31==='pago'?'selected':''}>Pagas</option><option value="pendente" ${ef31==='pendente'?'selected':''}>Pendentes</option></select></label>${list.sort((a,b)=>(a.due||a.date).localeCompare(b.due||b.date)).map(e=>`<div class="line"><b>${esc(e.desc)} — ${money(e.amount)}</b><small>${esc(e.category||'Outras')} · ${esc(e.due||e.date)} · ${expenseStatus(e)} ${e.recurring?'· Recorrente':''}</small><div class="actions">${expenseStatus(e)!=='cancelada'?`<button onclick="$('expenseDetail').innerHTML=expenseForm31('${e.id}')">Editar</button>`:''}${e.file?`<button class="secondary" onclick="expenseAttachment32('${e.id}')">Comprovante</button>`:''}${!expensePaid(e)?`<button onclick="payExpense31('${e.id}')">Quitar</button>`:''}${expenseStatus(e)==='pendente'?`<button class="secondary" onclick="removeExpense31('${e.id}')">Cancelar despesa</button>`:''}</div></div>`).join('')||'Nenhuma despesa.'}</section><div id="expenseDetail"></div>`}
+function payExpense31(id){let d=prompt('Data do pagamento (AAAA-MM-DD)',today());if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;commit(()=>Object.assign(db.expenses.find(e=>e.id===id),{status:'pago',date:d}))}
+function removeExpense31(id){if(confirm('Excluir esta despesa?'))commit(()=>{db.expenses=db.expenses.filter(e=>e.id!==id)})}
+function reports31(){let t=totals31(month),groups={};for(let e of db.expenses.filter(e=>expensePaid(e)&&e.date.startsWith(month)))groups[e.category||'Outras']=(groups[e.category||'Outras']||0)+e.amount;return month31()+cards31([['Entradas',money(t.cash.income)],['Saídas',money(t.cash.expense)],['Resultado',money(t.cash.result)],['Saldo final',money(t.cash.closing)]])+chart31()+`<section><h3>Despesas por categoria</h3>${Object.entries(groups).map(([k,v])=>`<div class="line">${esc(k)} — ${money(v)}</div>`).join('')||'Sem despesas pagas.'}<div class="actions"><button onclick="print()">Imprimir / PDF</button><button onclick="csv31()">Exportar CSV (Excel)</button></div></section><section><h3>Simulador de rentabilidade</h3>${field('Motos','sm','number',40,'min="0" oninput="sim31()"')}${field('Carros','sc','number',10,'min="0" oninput="sim31()"')}${field('Mensalidade moto','spm','number',60,'min="0" oninput="sim31()"')}${field('Mensalidade carro','spc','number',80,'min="0" oninput="sim31()"')}${field('Custo por aparelho','sco','number',20,'min="0" oninput="sim31()"')}${field('Outros custos','so','number',0,'min="0" oninput="sim31()"')}<div id="simResult"></div></section>`}
+function sim31(){let n=k=>Number($(k).value)||0,r=n('sm')*n('spm')+n('sc')*n('spc'),c=(n('sm')+n('sc'))*n('sco')+n('so');$('simResult').innerHTML=cards31([['Receita estimada',money(r)],['Custos',money(c)],['Resultado estimado',money(r-c)],['Margem',r?((r-c)/r*100).toFixed(1)+'%':'0%']])}
+function csv31(){let rows=[['Tipo','Descrição','Data','Valor'],...db.payments.filter(p=>p.date.startsWith(month)).map(p=>['Entrada',db.clients.find(c=>c.id===p.cid)?.name||'',p.date,p.amount]),...db.expenses.filter(e=>expensePaid(e)&&e.date.startsWith(month)).map(e=>['Saída',e.desc,e.date,e.amount])];let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n')],{type:'text/csv;charset=utf-8'}));a.download='rota-'+month+'.csv';a.click()}
+render=function(){recurring();oldRender31();if(tab==='Painel')$('main').innerHTML=dashboard31();if(tab==='Despesas')$('main').innerHTML=expenses31();if(tab==='Relatórios'){$('main').innerHTML=reports31();sim31()}save()};
+
+
+function file32(f){if(!f)return Promise.resolve(null);if(f.size>500000)return Promise.reject(Error('Limite de 500 KB por arquivo.'));return new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok({name:f.name,data:r.result});r.onerror=()=>no(Error('Falha na leitura'));r.readAsDataURL(f)})}
+function expenseAttachment32(id){let f=db.expenses.find(e=>e.id===id)?.file;if(f){let a=document.createElement('a');a.href=f.data;a.download=f.name;a.click()}}
+function bulk32(id){let xs=bills().filter(x=>x.c.customerId===id&&x.balance);$('detail').innerHTML=`<section><h3>Pagamento coletivo</h3><form onsubmit="bulkSave32(event,'${id}')">${xs.map(x=>`<label><input style="width:auto" type="checkbox" name="bulk32" value="${x.c.id}|${x.m}" checked onchange="bulkTotal32()" data-amount="${x.balance}"> ${esc(x.c.plate)} · ${x.m} · ${money(x.balance)}</label>`).join('')}<b id="bulkTotal32"></b>${field('Data','bd32','date',today(),'required')}<label>Forma<select id="bm32"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select></label><button>Quitar selecionadas</button></form></section>`;bulkTotal32();$('detail').scrollIntoView()}
+function bulkTotal32(){$('bulkTotal32').textContent='Total: '+money([...document.querySelectorAll('[name=bulk32]:checked')].reduce((a,e)=>a+Number(e.dataset.amount),0))}
+function bulkSave32(e,id){e.preventDefault();let selected=[...document.querySelectorAll('[name=bulk32]:checked')].map(e=>e.value),xs=bills().filter(x=>x.c.customerId===id&&x.balance&&selected.includes(x.c.id+'|'+x.m));if(!xs.length)return alert('Selecione faturas.');let date=$('bd32').value,method=$('bm32').value,batch=uid();if(confirm('Quitar '+money(xs.reduce((a,x)=>a+x.balance,0))+'?'))commit(()=>xs.forEach(x=>db.payments.push({id:uid(),cid:x.c.id,month:x.m,amount:x.balance,date,method,batch})))}
+function reverse32(id){let p=db.payments.find(p=>p.id===id);if(!p)return;let reason=prompt('Motivo do estorno');if(!reason?.trim())return;if(confirm('Estornar '+money(p.amount)+'?'))commit(()=>{db.reversals??=[];db.reversals.push({...p,reason,at:new Date().toISOString()});db.payments=db.payments.filter(x=>x.id!==id)})}
+function discount32(id,m){let x=monthly.find(x=>x.veiculo_id===id&&x.referencia===m+'-01');if(!x||x.cancelada)return;let raw=prompt('Desconto em reais (somente esta fatura)');if(!raw)return;let v=Number(raw.replace(',','.')),reason=prompt('Motivo do desconto');if(!reason?.trim()||!Number.isFinite(v)||v<=0||v>Number(x.valor)-paidAmount(id,m))return alert('Desconto inválido');commit(()=>{x.discounts??=[];x.discounts.push({amount:v,reason,at:today()});x.valor=Math.round((x.valor-v)*100)/100})}
+function receipt32(id){let p=db.payments.find(p=>p.id===id),c=db.clients.find(c=>c.id===p?.cid);if(!p||!c)return;let w=window.open('','_blank');if(!w)return alert('Permita pop-ups');w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recibo de pagamento</title><style>*{box-sizing:border-box}body{margin:0;background:#edf0f3;color:#17191d;font:14px/1.5 Arial,sans-serif}.sheet{max-width:760px;margin:28px auto;background:white;border:1px solid #d9dde2;box-shadow:0 8px 32px #0001}.top{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:28px 32px;background:#17191d;color:white;border-bottom:6px solid #b91c24}.brand{font-size:34px;font-weight:900;letter-spacing:4px;line-height:1}.brand span{color:#ef4444}.sub{font-size:10px;letter-spacing:2px;margin-top:8px}.kind{text-align:right;font-size:19px;font-weight:bold}.kind small{display:block;color:#d1d5db;font-size:11px;letter-spacing:1px}.body{padding:28px 32px}.company{font-size:13px;color:#555;margin-bottom:24px}.company strong{color:#17191d;font-size:15px}.label{font-size:10px;text-transform:uppercase;letter-spacing:1.4px;color:#646b74;font-weight:bold;margin-bottom:5px}.client{border-top:1px solid #d9dde2;padding:18px 0}.client strong{font-size:17px}.summary{display:flex;justify-content:space-between;gap:16px;align-items:center;border:1px solid #d9dde2;border-left:5px solid #b91c24;background:#f5f6f7;padding:18px;margin:12px 0 24px}.amount{font-size:32px;font-weight:800;color:#b91c24;line-height:1.2}.details{text-align:right}.pay{display:flex;align-items:center;gap:22px;border:1px solid #d9dde2;padding:16px;margin-top:12px}.pay svg{flex:none;width:160px;height:160px}.paytext{min-width:0;overflow-wrap:anywhere}.code{font:11px/1.5 monospace;overflow-wrap:anywhere;background:#f5f6f7;border:1px solid #d9dde2;padding:12px;margin:8px 0 20px}.foot{border-top:1px solid #d9dde2;padding:18px 32px;color:#555;font-size:11px;display:flex;justify-content:space-between;gap:12px}.foot b{color:#b91c24}.action{display:block;margin:20px auto;padding:12px 22px;background:#b91c24;color:white;border:0;border-radius:6px;font-weight:bold;cursor:pointer}.ref{overflow-wrap:anywhere;font-size:11px;color:#555}.receipt-note{border:1px solid #d9dde2;padding:18px;margin:20px 0}.paid{font-weight:bold;color:#17191d;border:2px solid #17191d;padding:6px 12px;display:inline-block;letter-spacing:1px;font-size:12px}@page{size:A4;margin:12mm}@media print{body{background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{margin:0;max-width:none;box-shadow:none}.action{display:none}.pay,.summary,.receipt-note{break-inside:avoid}}@media screen and (max-width:540px){.sheet{margin:0}.top,.body,.foot{padding:18px}.pay{flex-direction:column;align-items:flex-start}.summary{flex-wrap:wrap}.details{text-align:left}.kind{font-size:15px}}</style></head><body><main class="sheet"><header class="top"><div><div class="brand">RO<span>T</span>A</div><div class="sub">SEGURANÇA &amp; TECNOLOGIA</div></div><div class="kind">RECIBO<small>COMPROVANTE DE PAGAMENTO</small></div></header><div class="body"><div class="company"><strong>${esc(db.config.empresa)}</strong><br>CNPJ: ${esc(db.config.cnpj)}<br>${esc(db.config.endereco)}</div><div class="client"><div class="label">Recebemos de</div><strong>${esc(c.name)}</strong><br>Veículo: ${esc(c.plate)}<br>Mensalidade: ${esc(p.month)}</div><div class="summary"><div><div class="label">Valor recebido</div><div class="amount">${money(p.amount)}</div></div><div class="details"><span class="paid">PAGAMENTO REGISTRADO</span><br>Data: ${esc(p.date)}<br>Forma: ${esc(p.method)}</div></div><div class="receipt-note">Confirmamos o recebimento do valor acima, referente ao serviço de rastreamento veicular indicado neste recibo.</div><div class="label">Registro do pagamento</div><div class="ref">${esc(p.id)}</div></div><footer class="foot"><b>ROTA | RASTREAMENTO VEICULAR</b><span>Segurança e tecnologia para seu veículo.</span></footer></main><button class="action" onclick="print()">Imprimir / salvar PDF</button></body></html>`);w.document.close();feedback("Documento aberto para impressão ou PDF.","success")}
+const commitBase32=commit;commit=async function(fn){return commitBase32(()=>{let before=JSON.stringify({clients:db.clients,payments:db.payments,expenses:db.expenses,monthly,customers});fn();let old=JSON.parse(before),changes=[];for(let [k,arr] of Object.entries({clients:db.clients,payments:db.payments,expenses:db.expenses,monthly,customers})){let prev=new Map(old[k].map(x=>[x.id,JSON.stringify(x)])),next=new Map(arr.map(x=>[x.id,JSON.stringify(x)]));for(let [id,v] of next)if(prev.get(id)!==v)changes.push({type:k,id,action:prev.has(id)?'Alteração':'Inclusão'});for(let id of prev.keys())if(!next.has(id))changes.push({type:k,id,action:'Remoção'})}db.audit??=[];db.audit.push(...changes.map(x=>({...x,at:new Date().toISOString(),user:'Operador local'})))})};
+backup=function(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({db,monthly,customers,version:'3.2'})],{type:'application/json'}));a.download='rota-backup-'+today()+'.json';a.click()};
+restore=async function(el){try{let x=JSON.parse(await el.files[0].text());if(!x.db||!Array.isArray(x.db.clients)||!Array.isArray(x.db.payments)||!Array.isArray(x.db.expenses)||!x.db.config||!Array.isArray(x.monthly)||!Array.isArray(x.customers))throw Error('Backup incompatível');if(confirm('Substituir todos os dados locais?')){let old={db,monthly,customers};try{({db,monthly,customers}=x);save();render()}catch(e){({db,monthly,customers}=old);save();throw e}}}catch(e){alert(e.message)}};
+const renderBase32=render;render=function(){renderBase32();if(tab==='Relatórios')$('main').insertAdjacentHTML('beforeend',`<section><h3>Histórico do servidor</h3>${(db.audit||[]).slice(-50).reverse().map(a=>`<div class="line">${esc(a.action)} · ${esc(a.type)}<small>${esc(a.at)} · ${esc(a.user)} · ${esc(a.id)}</small></div>`).join('')||'Sem alterações.'}<h3>Estornos</h3>${(db.reversals||[]).map(p=>`<div class="line">${money(p.amount)} · ${esc(p.month)}<small>${esc(p.reason)} · ${esc(p.at)}</small></div>`).join('')||'Sem estornos.'}</section>`);if(tab==='Configurações')$('main').insertAdjacentHTML('beforeend',`<section><h3>Backup e restauração</h3><p>Exportação dos registros do servidor. Não inclui arquivos anexos nem contas de autenticação.</p><button onclick="backupServidor()">Exportar backup do servidor</button><label>Validar arquivo de backup<input type="file" accept=".json" onchange="validarBackupServidor(this)"></label><p id="backupStatus" role="status"></p><small>Restauração de dados reservada ao ambiente de testes.</small></section>`)};
+
+
+const api=supabase.createClient('https://gcantylmeqhzxfelozse.supabase.co','sb_publishable_Q1ihZSBtGXMwgb2awTNtuA_fsk4YlaK');
+
+let profile=null,session=null,busy=false;
+async function q(p){let r=await p;if(r.error)throw Error(r.error.message);return r.data}
+async function rows(t){let all=[];for(let i=0;;i+=500){let a=await q(api.from(t).select('*').order(t==='configuracoes'?'chave':'id').range(i,i+499));all.push(...a);if(a.length<500)return all}}
+async function load(){let [cs,vs,ms,ps,fs,es,bs,cf]=await Promise.all(['clientes','veiculos','mensalidades','pagamentos','comprovantes','saidas','cobrancas','configuracoes'].map(rows));monthly=ms.map(m=>({...m,valor:Number(m.valor)-Number(m.desconto||0)}));customers=cs;let config={...defaults};for(let x of cf)if(x.chave in config)config[x.chave]=['moto','carro'].includes(x.chave)?Number(x.valor):x.valor;db={config,clients:vs.map(v=>{let c=cs.find(c=>c.id===v.cliente_id)||{};let meta={};try{meta=JSON.parse(c.observacoes||'{}')}catch{}return {id:v.id,customerId:v.cliente_id,name:c.nome||'',phone:c.whatsapp||'',plate:v.placa||'',model:v.modelo||'',type:v.tipo,fee:Number(v.mensalidade),day:v.dia_vencimento,start:(v.data_instalacao||today()).slice(0,7),inactive:v.situacao!=='ativo',cancelDate:v.data_cancelamento,reactivation:v.data_reativacao,cancelReason:v.motivo_cancelamento||meta.cancelReason,serviceGaps:meta.serviceGaps||[]}}),payments:ps.filter(p=>!p.estornado).flatMap(p=>{let m=ms.find(m=>m.id===p.mensalidade_id),f=fs.find(f=>f.pagamento_id===p.id);return m?[{id:p.id,cid:m.veiculo_id,month:m.referencia.slice(0,7),amount:Number(p.valor),date:p.data_pagamento||'',method:p.forma_pagamento,file:f?{path:f.caminho_arquivo,name:f.nome_arquivo}:null}]:[]}),expenses:es.map(e=>({id:e.id,desc:e.descricao,amount:Number(e.valor),date:e.data_pagamento||'',due:e.vencimento||e.data_saida,status:e.situacao==='paga'?'pago':e.situacao,category:e.categoria,recurring:e.recorrente,file:e.comprovante_path?{path:e.comprovante_path}:null})),charges:{},reversals:ps.filter(p=>p.estornado).map(p=>({amount:p.valor,reason:p.motivo_estorno,at:p.estornado_em,month:p.data_pagamento})),audit:admin?(await rows('auditoria')).map(a=>({action:a.acao,type:a.tabela,at:a.criado_em,user:a.usuario_id,id:a.registro_id})):[]};for(let b of bs){let m=ms.find(m=>m.id===b.mensalidade_id);if(m)db.charges[[m.veiculo_id,m.referencia.slice(0,7),b.tipo].join('|')]={at:b.gerado_em,amount:Number(b.valor)}}}
+function loginScreen(msg=''){profile=null;$('nav').innerHTML='';$('main').innerHTML=`<section><h2>Acesso Rota Financeiro</h2><p>${esc(msg)}</p><form onsubmit="login(event)">${field('E-mail','email','email','','required')}${field('Senha','password','password','','required')}<button>Entrar</button></form></section>`}
+async function enter(){session=(await api.auth.getSession()).data.session;if(!session)return loginScreen();profile=await q(api.from('usuarios').select('*').eq('id',session.user.id).single());if(!profile.ativo)throw Error('Usuário inativo');admin=!!(await q(api.rpc('eh_administrador')));await load();tab=admin?'Painel':'Clientes';render()}
+async function login(e){e.preventDefault();try{await q(api.auth.signInWithPassword({email:$('email').value,password:$('password').value}));await enter();feedback('Acesso realizado com sucesso!','success')}catch(e){loginScreen(e.message);feedback(e.message,'error')}}async function logout(){await api.auth.signOut();customers=[];db={clients:[],payments:[],expenses:[],charges:{},config:{...defaults}};loginScreen()}
+
+
+save=()=>{}; recurring=()=>{}; autoInvoices=()=>{};
+const rpc=(n,args={})=>q(api.rpc(n,args));
+const mid=(id,m)=>{let x=monthly.find(x=>x.veiculo_id===id&&x.referencia===m+'-01');if(!x)throw Error('Mensalidade inexistente');return x.id};
+async function action(fn,message='Operação concluída com sucesso!'){if(busy||!profile){feedback('Aguarde a operação em andamento ou entre novamente.','warning');return false}busy=true;let notice=feedback('Processando solicitação...','pending');let completed=false;try{await fn();completed=true;await load();render();feedback(message,'success');return true}catch(e){feedback((completed?'Operação enviada, mas falhou a atualização da tela. ':'Confira os registros antes de repetir: ')+e.message,'error');try{await load();render()}catch{}return false}finally{notice.remove();busy=false}}
+commit=async function(fn){return action(async()=>{let old=structuredClone({db,customers,monthly});fn();for(let c of customers){let prev=old.customers.find(x=>x.id===c.id);if(prev&&JSON.stringify(prev)!==JSON.stringify(c))await q(api.from('clientes').update({nome:c.nome.trim().toUpperCase(),whatsapp:c.whatsapp,endereco:c.endereco}).eq('id',c.id))}for(let c of db.clients){let prev=old.db.clients.find(x=>x.id===c.id);if(prev&&JSON.stringify(prev)===JSON.stringify(c))continue;let cid=c.customerId;if(!cid){cid=uid();await q(api.from('clientes').insert({id:cid,nome:c.name.trim().toUpperCase(),whatsapp:c.phone}))}let v={cliente_id:cid,tipo:c.type,modelo:c.model||null,placa:c.plate,mensalidade:c.fee,dia_vencimento:c.day,data_instalacao:c.start+'-01'};await q(prev?api.from('veiculos').update(v).eq('id',c.id):api.from('veiculos').insert({...v,id:c.id}))}let ps=db.payments.filter(p=>!old.db.payments.some(x=>x.id===p.id));if(ps.length){let lote=await rpc('rota_pagar',{p_itens:ps.map(p=>({mensalidade_id:mid(p.cid,p.month),valor:p.amount})),p_data:ps[0].date,p_forma:ps[0].method});for(let p of ps.filter(p=>p.file?.data)){let blob=await (await fetch(p.file.data)).blob(),path=lote+'/'+uid();await q(api.storage.from('Comprovantes').upload(path,blob));let saved=await q(api.from('pagamentos').select('id').eq('lote_id',lote).eq('mensalidade_id',mid(p.cid,p.month)).single());await rpc('rota_comprovante',{p_pagamento:saved.id,p_nome:p.file.name,p_caminho:path,p_tipo:blob.type})}}for(let k in db.config)if(db.config[k]!==old.db.config[k])await q(api.from('configuracoes').upsert({chave:k,valor:String(db.config[k])}));})};
+reverse32=id=>{let motivo=prompt('Motivo do estorno');if(motivo?.trim())action(()=>rpc('rota_estornar',{p_id:id,p_motivo:motivo}),'Pagamento estornado com sucesso!')};
+discount32=(id,m)=>{let v=prompt('Desconto total em reais');if(v===null)return;let motivo=prompt('Motivo');if(motivo?.trim())action(()=>rpc('rota_desconto',{p_id:mid(id,m),p_valor:Number(v.replace(',','.')),p_motivo:motivo}),'Desconto registrado com sucesso!')};
+serviceAction=id=>{let c=db.clients.find(x=>x.id===id),motivo=prompt('Motivo');if(!motivo?.trim())return;if(c.inactive){let inicio=prompt('Início (AAAA-MM-DD)',today());if(inicio)action(()=>rpc('rota_reativar',{p_id:id,p_inicio:inicio,p_motivo:motivo}))}else action(()=>rpc('rota_cancelar',{p_id:id,p_motivo:motivo,p_situacao:'cancelado_pedido'}))};
+saveExpense31=async(e,id)=>{e.preventDefault();if(id&&!admin)return feedback('Acesso de administrador necessário.','error');const paga=$('est').value==='pago',data=$('epd').value,file=$('expenseFile32').files[0];if(paga&&!data)return feedback('Informe a data de pagamento.','warning');if(file&&(!['application/pdf','image/jpeg','image/png'].includes(file.type)||file.size>10485760))return feedback('Selecione PDF, JPG ou PNG de até 10 MB.','warning');if(id&&!confirm('Confirmar alteração da despesa?'))return;const args={p_id:id||null,p_descricao:$('ed').value,p_valor:Number($('ev').value),p_categoria:$('ec').value,p_vencimento:$('edue').value,p_paga:paga,p_data_pagamento:paga?data:null,p_recorrente:$('erec').checked,p_path:null};return action(async()=>{if(file){args.p_path=session.user.id+'/'+uid()+'.'+({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type]);await q(api.storage.from('Despesas').upload(args.p_path,file,{contentType:file.type,upsert:false}));}await rpc('rota_salvar_despesa_anexo',args);},file?'Despesa e comprovante salvos com sucesso!':id?'Despesa atualizada com sucesso!':'Despesa registrada com sucesso!')};
+expenseAttachment32=async id=>{const f=db.expenses.find(e=>e.id===id)?.file;if(!admin||!f?.path)return feedback('Comprovante indisponível.','warning');try{const blob=await q(api.storage.from('Despesas').download(f.path));const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='comprovante-'+id+'.'+f.path.split('.').pop();a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);feedback('Comprovante baixado com sucesso!','success')}catch(e){feedback(e.message,'error')}};
+
+payExpense31=id=>action(()=>rpc('rota_quitar_despesa',{p_id:id}),'Despesa quitada com sucesso!');deleteVehicle=id=>{if(!admin)return feedback('Acesso exclusivo do administrador.','error');const motivo=prompt('Motivo da exclusão do veículo');if(!motivo?.trim())return feedback('Exclusão não realizada.','warning');if(!confirm('Excluir veículo sem pagamentos ou cobranças registradas? O cadastro e as mensalidades serão preservados na auditoria.'))return;return action(()=>rpc('rota_excluir_veiculo_seguro',{p_id:id,p_motivo:motivo.trim()}),'Veículo excluído com sucesso!')};
+removeExpense31=id=>{if(!admin)return feedback('Acesso exclusivo do administrador.','error');const motivo=prompt('Motivo do cancelamento da despesa');if(!motivo?.trim())return;if(!confirm('Cancelar esta despesa pendente e manter o histórico?'))return;return action(()=>rpc('rota_cancelar_despesa_segura',{p_id:id,p_motivo:motivo.trim()}),'Despesa cancelada com sucesso!')};
+restore=el=>validarBackupServidor(el);
+generateMore=id=>{if(!admin)return feedback('Acesso exclusivo do administrador.','warning');return action(async()=>{const n=await rpc('rota_verificar_fatura',{p_id:id});feedback(n?'Nova mensalidade gerada.':'Nenhuma nova mensalidade necessária.','success')},'Verificação concluída.')};
+attachment=id=>action(async()=>{let f=db.payments.find(p=>p.id===id)?.file;if(f){let r=await q(api.storage.from('Comprovantes').createSignedUrl(f.path,60));window.open(r.signedUrl,'_blank')}});
+const onlineRender=render;render=()=>{if(!profile)return loginScreen();if(!admin&&!['Clientes','Pagamentos','Despesas'].includes(tab))tab='Clientes';onlineRender();if(!admin&&tab==='Despesas')$('main').innerHTML='<section><button onclick="$(\'expenseDetail\').innerHTML=expenseForm31()">Nova despesa</button></section><div id="expenseDetail"></div>'};
+async function salvarConfiguracoes(e){
+ e.preventDefault();const form=e.currentTarget, status=$('configStatus'), btn=form.querySelector('button[type="submit"]');
+ if(!profile||!admin){status.textContent='Acesso de administrador necessário.';return;}
+ if(busy){status.textContent='Aguarde a operação em andamento.';return;}
+ const itens=Object.keys(defaults).map(chave=>({chave,valor:form.querySelector('[id="'+chave+'"]').value.trim()}));
+ busy=true;btn.disabled=true;status.textContent='Salvando configurações...';
+ try{await q(api.from('configuracoes').upsert(itens,{onConflict:'chave'}));const saved=await rows('configuracoes');for(const item of itens){if(!saved.some(x=>x.chave===item.chave&&x.valor===item.valor))throw Error('Não foi possível confirmar o campo '+item.chave);}
+ for(const item of itens)db.config[item.chave]=['moto','carro'].includes(item.chave)?Number(item.valor):item.valor;
+ status.textContent='Configurações salvas com sucesso!';feedback(status.textContent,'success');
+ }catch(err){status.textContent='Falha ao salvar: '+(err.message||String(err));feedback(status.textContent,'error');}finally{busy=false;btn.disabled=false;}
+}
+
+function feedback(message,type='success'){
+ let host=document.getElementById('rotaFeedback');if(!host){host=document.createElement('div');host.id='rotaFeedback';host.style.cssText='position:fixed;top:16px;right:16px;z-index:99999;width:min(360px,calc(100vw - 32px));display:grid;gap:8px;pointer-events:none';document.body.append(host)}
+ let box=document.createElement('div');box.setAttribute('role',type==='error'?'alert':'status');box.style.cssText='background:#fff;color:#171717;border-radius:9px;padding:14px;box-shadow:0 4px 18px #0003;border-left:5px solid '+({success:'#15803d',error:'#b91c24',warning:'#a16207',pending:'#475569'}[type]||'#475569')+';pointer-events:auto;display:flex;gap:10px;align-items:center';let label=document.createElement('span');label.style.flex='1';label.textContent=({success:'✓ ',error:'! ',warning:'! ',pending:'… '}[type]||'')+message;box.append(label);let close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Fechar aviso');close.onclick=()=>box.remove();box.append(close);host.append(box);if(type!=='pending')setTimeout(()=>box.remove(),type==='error'?12000:5500);return box;
+}
+copyText=async function(s,message='Texto copiado com sucesso!'){let ok=false;try{await navigator.clipboard.writeText(s);ok=true}catch(e){let t=document.createElement('textarea'),active=document.activeElement;t.value=s;t.style.cssText='position:fixed;left:0;top:0;opacity:0';document.body.append(t);try{t.focus();t.select();ok=document.execCommand('copy')===true}catch{}finally{t.remove();active?.focus?.()}}feedback(ok?message:'Não foi possível copiar. Verifique as permissões do navegador.',ok?'success':'error');return ok};
+window.addEventListener('error',e=>feedback('Erro na operação: '+e.message,'error'));
+window.addEventListener('unhandledrejection',e=>feedback('Falha na operação: '+(e.reason?.message||String(e.reason)),'error'));
+cancelInvoice=(id,m)=>{if(!admin)return feedback('Acesso exclusivo do administrador.','error');let x=monthly.find(x=>x.veiculo_id===id&&x.referencia===m+'-01');if(!x||x.cancelada)return feedback('Mensalidade indisponível.','error');let motivo=prompt('Motivo do cancelamento da mensalidade '+m);if(!motivo?.trim())return feedback('Cancelamento não realizado.','warning');if(!confirm('Cancelar somente esta mensalidade? O serviço continuará ativo.'))return feedback('Cancelamento não realizado.','warning');return action(()=>rpc('rota_cancelar_mensalidade',{p_id:x.id,p_motivo:motivo.trim()}),'Mensalidade cancelada com sucesso!')};
+
+
+function copyPixOfficial(value){if(!db.config.pix||db.config.pix==='teste@example.invalid'||!db.config.name||db.config.name==='EMPRESA TESTE'){alert('Configure os dados reais do Pix antes de copiar.');return;}return copyExactPix(document,pix(value),ok=>{feedback(ok?'Pix copiado com sucesso!':'Não foi possível copiar automaticamente. Copie o código na janela exibida.',ok?'success':'error');if(!ok)prompt('Copie o código Pix completo (Ctrl+C):',pix(value))});}
+
+const backupTablesRota=["clientes", "veiculos", "mensalidades", "pagamentos", "saidas", "comprovantes", "cobrancas", "configuracoes", "usuarios", "auditoria", "rota_mensalidades_arquivo"];
+async function backupServidor(){if(!admin||!profile||busy)return feedback('Acesso de administrador necessário ou operação em andamento.','warning');busy=true;const n=feedback('Exportando dados do servidor...','pending');try{const data=await rpc('rota_backup_exportar');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='rota-servidor-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);feedback('Backup dos registros exportado com sucesso!','success')}catch(e){feedback(e.message,'error')}finally{busy=false;n.remove()}}
+async function validarBackupServidor(el){if(!admin||!profile)return;const status=$('backupStatus');try{if(!el.files[0])return;const x=JSON.parse(await el.files[0].text());if(x.formato!=='rota-servidor-v1'||!x.dados||!backupTablesRota.every(t=>Array.isArray(x.dados[t])&&x.dados[t].every(r=>r&&typeof r==='object'&&!Array.isArray(r))))throw Error('Arquivo incompatível. Exporte um novo backup do servidor.');status.textContent='Estrutura reconhecida: '+backupTablesRota.map(t=>t+': '+x.dados[t].length).join(' | ')+'. Nenhum dado alterado.';feedback('Estrutura do backup reconhecida. Restauração não executada.','success')}catch(e){status.textContent=e.message;feedback(e.message,'error')}finally{el.value=''}}
+
+const rotaURL='https://jacksoncortes.github.io/rota-financeiro/';
+loginScreen=function(msg=''){profile=null;admin=false;$('nav').innerHTML='';$('main').innerHTML=`<section><h2>Acesso Rota Financeiro</h2><p>${esc(msg)}</p><form onsubmit="login(event)">${field('E-mail','email','email','','required')}${field('Senha','password','password','','required')}<button>Entrar</button></form><div class="actions"><button onclick="rotaCadastro()">Criar nova conta</button><button onclick="rotaRecuperar()">Esqueci minha senha</button></div></section>`};
+function rotaCadastro(){ $('main').innerHTML=`<section><h2>Criar conta de funcionário</h2><form onsubmit="rotaRegistrar(event)">${field('Nome completo','rn','text','','required minlength="3" maxlength="120"')}${field('E-mail','re','email','','required')}${field('Senha','rp','password','','required minlength="8"')}<button>Criar conta</button></form><button onclick="loginScreen()">Voltar</button></section>`;}
+async function rotaRegistrar(e){e.preventDefault();let b=e.currentTarget.querySelector('button');b.disabled=true;try{let r=await q(api.auth.signUp({email:$('re').value.trim(),password:$('rp').value,options:{data:{nome:$('rn').value.trim()},emailRedirectTo:rotaURL}}));if(r.session)await enter();else loginScreen('Confirme seu e-mail e entre para solicitar aprovação do administrador.');feedback('Solicitação de cadastro enviada.','success')}catch(err){feedback(err.message,'error')}finally{b.disabled=false}}
+function rotaRecuperar(){ $('main').innerHTML=`<section><h2>Recuperar senha</h2><form onsubmit="rotaEnviarRecuperacao(event)">${field('E-mail','rr','email','','required')}<button>Enviar link</button></form><button onclick="loginScreen()">Voltar</button></section>`;}
+async function rotaEnviarRecuperacao(e){e.preventDefault();try{await q(api.auth.resetPasswordForEmail($('rr').value.trim(),{redirectTo:rotaURL}));loginScreen('Se a conta existir, verifique seu e-mail.');feedback('Solicitação enviada.','success')}catch(err){feedback(err.message,'error')}}
+function rotaNovaSenha(){profile=null;admin=false;$('nav').innerHTML='';$('main').innerHTML=`<section><h2>Nova senha</h2><form onsubmit="rotaSalvarSenha(event)">${field('Nova senha','rs','password','','required minlength="8"')}<button>Salvar senha</button></form></section>`;}
+async function rotaSalvarSenha(e){e.preventDefault();try{await q(api.auth.updateUser({password:$('rs').value}));await api.auth.signOut();loginScreen('Senha alterada. Entre novamente.');feedback('Senha alterada com sucesso!','success')}catch(err){feedback(err.message,'error')}}
+enter=async function(){session=(await api.auth.getSession()).data.session;if(!session)return loginScreen();let p=await q(api.from('usuarios').select('*').eq('id',session.user.id).maybeSingle());if(!p){let nome=session.user.user_metadata?.nome;if(!nome){await api.auth.signOut();return loginScreen('Conta sem cadastro. Contate o administrador.')}await rpc('rota_solicitar_acesso',{p_nome:nome});p=await q(api.from('usuarios').select('*').eq('id',session.user.id).single())}if(!p.ativo){await api.auth.signOut();return loginScreen('Acesso pendente de aprovação ou bloqueado pelo administrador.')}profile=p;admin=!!(await rpc('eh_administrador'));await load();tab=admin?'Painel':'Clientes';render();return true};
+login=async function(e){e.preventDefault();try{await q(api.auth.signInWithPassword({email:$('email').value,password:$('password').value}));if(await enter())feedback('Acesso realizado com sucesso!','success')}catch(err){loginScreen(err.message);feedback(err.message,'error')}};
+const rotaRenderAnterior=render;render=function(){rotaRenderAnterior();if(admin&&profile){$('nav').insertAdjacentHTML('beforeend','<button onclick="rotaFuncionarios()">Funcionários</button>')}};
+async function rotaFuncionarios(){if(!admin)return;try{let lista=await rpc('rota_listar_funcionarios');$('main').innerHTML='<section><h2>Funcionários</h2>'+lista.map(u=>`<div class="line"><b>${esc(u.nome)}</b><small>${esc(u.email)} · ${esc(u.perfil)} · ${u.ativo?'Ativo':'Pendente / bloqueado'}</small>${u.perfil==='vendedor'?`<button onclick="rotaAprovar('${u.id}',${!u.ativo})">${u.ativo?'Bloquear':'Aprovar / reativar'}</button>`:''}</div>`).join('')+'</section>'}catch(err){feedback(err.message,'error')}}
+async function rotaAprovar(id,ativo){if(!confirm(ativo?'Liberar acesso deste funcionário?':'Bloquear acesso deste funcionário?'))return;try{await rpc('rota_aprovar_funcionario',{p_id:id,p_ativo:ativo});feedback(ativo?'Acesso liberado!':'Acesso bloqueado!','success');await rotaFuncionarios()}catch(err){feedback(err.message,'error')}}
+let rotaRecovery=location.hash.includes('type=recovery');api.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){rotaRecovery=true;rotaNovaSenha()}});if(rotaRecovery)rotaNovaSenha();else enter().catch(e=>loginScreen(e.message));
+</script></html>
